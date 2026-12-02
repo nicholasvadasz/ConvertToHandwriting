@@ -85,7 +85,7 @@ zig cc "$vendor\decoder.c" -target x86_64-windows-gnu -march=x86_64 -mavx2 -mfma
 
 Omit `--decoder` to use NumPy on all systems. Every install ZIP includes the
 pinned checkpoint. The builder verifies its SHA-256 and produces checksums for
-the ZIP. See the [gallery submission draft](docs/submission.md) for packaging
+the ZIP. See the [Inkscape submission guide](https://inkscape.gitlab.io/extensions/documentation/authors/submit.html) for packaging
 and review details.
 
 ## License and credits
