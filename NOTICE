@@ -1,0 +1,15 @@
+Convert to Handwriting for Inkscape
+
+Uses and modifies the PenGPT NumPy inference code by Sam Greydanus (2026).
+Upstream project: https://github.com/greydanus/pengpt
+Upstream license: Apache License, Version 2.0.
+The upstream LICENSE is shipped alongside the vendored pen.py.
+
+The vendored pen.py records the extension's modifications. PenGPT's name and
+project links identify the origin of the model and inference code.
+
+The bundled handwriting checkpoint is Sam Greydanus's unchanged hand.npz
+from the PenGPT release models-2026-11-16. This distribution follows
+Apache-2.0 attribution and notice requirements.
+https://github.com/greydanus/pengpt/releases/tag/models-2026-11-16
+SHA-256: 4470544dc428d1da41a7c5c6096652556b1dc6afc4c87d1ccd1ee62716153514

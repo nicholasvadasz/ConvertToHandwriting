@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
+  <name>Convert to Handwriting…</name>
+  <id>org.pengpt.inkscape.convert</id>
+  <param name="dialog" type="bool" gui-hidden="true">true</param>
+  <effect needs-live-preview="false" implements-custom-gui="true" show-stderr="true">
+    <object-type>all</object-type>
+    <effects-menu>
+      <submenu name="Text"/>
+    </effects-menu>
+  </effect>
+  <script>
+    <command location="inx" interpreter="python">pengpt_handwriting.py</command>
+  </script>
+</inkscape-extension>
