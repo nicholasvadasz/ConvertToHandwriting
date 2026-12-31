@@ -8,11 +8,19 @@ using Inkscape's first party text layout.
 
 ## Install
 
-Download the **universal ZIP** (5.9 MB, no platform suffix) from
-[Releases](https://github.com/nicholasvadasz/ConvertToHandwriting/releases).
-Use the same file for Windows, macOS and Linux, including Apple Silicon.
-It includes PenGPT, four presets, 1,192 writer IDs and saved-hand support.
-It runs offline with Inkscape's Python, Inkex, lxml, tinycss2 and NumPy.
+Choose one extension ZIP. All builds include PenGPT, four presets,
+1,192 writer IDs and saved hands. To [match handwriting from an image](#match-handwriting-from-an-image)
+inside Inkscape, choose the build for your computer.
+
+| Download | What it includes |
+| --- | --- |
+| **Apple Silicon** · `-macos-arm64.zip` | Image matching on macOS 14+ with the native Inkscape 1.4.4 app. Uses its bundled Python 3.10. No Terminal setup. |
+| **Windows** · `-windows-x64.zip` | Image matching on native x64 Windows with x64 Inkscape. Includes a private runtime and native CPU acceleration. |
+| **Universal** · no platform suffix | Presets, custom IDs and previously saved hands on Windows, macOS or Linux. The 5.9 MB ZIP omits image recognition. |
+| **Photo kit** · `-photo-kit.zip` | Image matching on glibc Linux x86-64 or ARM64, or Apple Silicon with a [separate Python 3.12 environment](docs/photo-kit.txt). |
+
+See [Releases](https://github.com/nicholasvadasz/ConvertToHandwriting/releases)
+for published packages. Each ZIP installs the same menu item.
 
 1. If upgrading from an earlier version, including Portable or Basic, move the old
    `pengpt_handwriting` folder out of User extensions first to keep a backup.
@@ -74,6 +82,26 @@ the most likely strokes. Raise variation and change the seed to explore
 another rendering. The [PenGPT demo](https://greydanus.github.io/pengpt/) is a
 place to browse hands.
 
+### Match handwriting from an image
+
+1. Select the text or text group you want to convert. If you already
+   have an embedded handwriting image on the canvas, Shift-click that
+   image too. Select the image itself, even if it's inside a group.
+2. Open **Extensions → Text → Convert to Handwriting**. The selected
+   image starts a preview automatically. To use an image on disk instead,
+   click **Choose image…**. Linked images need their original file.
+3. Check the preview, then click **Apply**. The text becomes editable pen
+   strokes. Your source image stays in place. No intermediate file is required.
+
+To try just an image, select it by itself and open the extension. The
+preview shows a sample sentence without adding anything to your document.
+**Save hand…** optionally exports the style to a small `.npy` file for reuse.
+
+Use a straight-on photo of a few lines of dark handwriting on plain paper.
+Leave a margin around the words. JPEG, PNG, WebP, TIFF and BMP work.
+InkSight reads and traces the image locally. PenGPT learns the style from
+three to eight clear words. A difficult sample can take a minute or more.
+
 ### Open a saved hand
 
 Choose a sample or **Custom Hand ID** to browse the built-in styles. These
@@ -83,8 +111,8 @@ can reuse with different text or transfer to another computer.
 1. If you don't have a file yet, download [Dense Print.npy](https://raw.githubusercontent.com/nicholasvadasz/ConvertToHandwriting/v1.2.4-rc.6/docs/Dense-Print.npy)
    to try it. It contains the built-in PenGPT style `slc6v`.
 2. Select text in Inkscape and choose **Extensions → Text → Convert to Handwriting**.
-3. Choose **Saved hand (.npy) → Open .npy…**. In the photo kit, use
-   **Photo or saved hand → Open .npy…**. Select the file and check the
+3. Choose **Saved hand (.npy) → Open .npy…**. In a photo-enabled build, use
+   **From image → Open .npy…**. Select the file and check the
    preview before clicking **Apply**.
 
 On a Mac with the universal ZIP, you can also select the file in Finder,
@@ -92,26 +120,7 @@ press **⌥⌘C** to copy its path, paste it into the empty saved-hand preview
 and press **Return**. Opening a file uses that style for this conversion.
 It doesn't add a permanent entry to the dropdown.
 
-### Create a saved hand from a photo
-
-To fit a new hand, install one of these optional GitHub releases in place of
-the universal ZIP. Each includes both models and uses the same preview.
-
-| Download | Requirements |
-| --- | --- |
-| `-windows-x64.zip` (696 MB) | Native x64 Windows and x64 Inkscape. Includes a private offline runtime and native CPU acceleration. Allow about 1.3 GB on disk. |
-| Experimental `-photo-kit.zip` (508 MB) | Apple Silicon or glibc Linux on x86-64 or ARM64. Follow the [one-time Python 3.12 setup](docs/photo-kit.txt) with internet access. |
-
-1. Choose **Photo or saved hand** in the handwriting style dropdown, then **Choose photo…**.
-   InkSight starts loading in the background while you pick the file.
-   Use a straight-on photo of a few lines of dark handwriting on plain paper.
-   Leave a margin around the words. JPEG, PNG, WebP, TIFF and BMP work.
-2. Wait for the preview. InkSight reads and traces the sample on your computer.
-   PenGPT learns the style from three to eight clear words and writes your selected
-   Inkscape text in that hand. A difficult photo can take a minute or more.
-3. Use **Save hand…** to keep a small PenGPT `.npy` file before clicking **Apply**.
-   Next time, pick **Open .npy…** to skip the fit. Files produced
-   by PenGPT's `hand.py` also work.
+Files produced by PenGPT's `hand.py` also work.
 
 Use your own writing or a sample you have permission to use. The result is
 an approximation. Clear, separated words in Latin script work best. Check
@@ -246,6 +255,17 @@ so installing a virtual environment inside the gallery ZIP alone will not enable
 ```sh
 python3.12 tools/prepare_photo.py dist/runtime
 python3.12 tools/build_release.py dist/ConvertToHandwriting-photo-kit.zip --photo-kit dist/runtime/inksight
+```
+
+To package the Apple Silicon extension with its Python dependencies, start
+with a fresh destination directory. Run the following on a build machine
+with uv. The ZIP uses the official app's Python ABI. The private wheels
+load only in a separate worker process.
+
+```sh
+python3.12 tools/prepare_photo.py dist/runtime
+uv pip install --target dist/mac-packages --python-version 3.10 --python-platform aarch64-apple-darwin --only-binary :all: -r tools/photo-requirements-mac.txt
+python3.12 tools/build_release.py dist/ConvertToHandwriting-macos-arm64.zip --photo-kit dist/runtime/inksight --mac-packages dist/mac-packages
 ```
 
 ## License and credits

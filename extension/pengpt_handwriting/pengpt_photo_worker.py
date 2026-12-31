@@ -8,6 +8,10 @@ import sys
 HERE = Path(__file__).resolve().parent
 if __name__ == "__main__":
     sys.path.insert(0, str(HERE))
+    # Begin with the bundled interpreter's standard library. Native photo
+    # modules must never replace Inkscape's NumPy inside the preview process.
+    if sys.platform == "darwin" and sys.flags.no_site:
+        sys.path.append(str(Path(sys.argv[1]).parent / "macos-arm64-cp310"))
 
 from pengpt_cpu import AVX512_BF16, capabilities
 

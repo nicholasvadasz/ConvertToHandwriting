@@ -35,6 +35,14 @@ jobs:
       - run: python tools/build_release.py universal.zip --gallery
       - run: python tests/check_packages.py universal.zip
       - run: python tests/check_portable.py universal.zip --architecture ${{ matrix.arch }}
+      - name: Build standalone photo support for Inkscape's Apple Silicon Python
+        if: runner.os == 'macOS' && matrix.arch == 'arm64' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[image-flow]'))
+        run: |
+          python -m pip install --only-binary=:all: --python-version 3.10 --target mac-packages -r tools/photo-requirements-mac.txt
+          python tools/prepare_photo.py dist/runtime
+          python tools/build_release.py mac.zip --photo-kit dist/runtime/inksight --mac-packages mac-packages
+          python tests/check_packages.py universal.zip --mac mac.zip
+          echo "PENGPT_MAC_ZIP=mac.zip" >> "$GITHUB_ENV"
       - name: Exercise the preview with Inkscape 1.4.4 for macOS
         if: runner.os == 'macOS'
         run: bash tests/check_macos.sh

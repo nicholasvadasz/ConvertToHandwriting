@@ -26,7 +26,7 @@ class PreviewDialog(PreviewController):
                     except tk.TclError:
                         pass
                 raise DialogUnavailable(str(error)) from error
-            self.root.after_idle(self.choose_preset)
+            self.root.after_idle(self.start_preview)
             self.root.mainloop()
             return self.result
         except tk.TclError as error:
@@ -58,6 +58,15 @@ class PreviewDialog(PreviewController):
         self.hand.current(0)
         self.hand.pack(side=tk.LEFT)
         self.hand.bind("<<ComboboxSelected>>", self.choose_preset)
+        if self.image_only:
+            samples.grid_remove()
+            for widget in controls.winfo_children():
+                widget.pack_forget()
+        if self.has_photos:
+            self.choose_image = ttk.Button(controls, text="Choose image…", command=self.choose_photo)
+            self.choose_image.pack(side=tk.LEFT, padx=6)
+            if self.image is not None:
+                ttk.Button(controls, text="Use selected image", command=self.use_image).pack(side=tk.LEFT)
 
         self.custom = ttk.Frame(body)
         self.custom.grid(row=2, column=0, sticky="ew", pady=(0, 8))
@@ -85,10 +94,9 @@ class PreviewDialog(PreviewController):
 
         self.photo = ttk.Frame(body)
         self.photo.grid(row=2, column=0, sticky="ew", pady=(0, 8))
-        if self.has_photos:
-            ttk.Button(self.photo, text="Choose photo…", command=self.choose_photo).pack(side=tk.LEFT)
-        ttk.Button(self.photo, text="Open .npy…", command=lambda: self.choose_photo(saved=True)).pack(
-            side=tk.LEFT, padx=6)
+        if not self.image_only:
+            ttk.Button(self.photo, text="Open .npy…", command=lambda: self.choose_photo(saved=True)).pack(
+                side=tk.LEFT, padx=6)
         self.save_button = ttk.Button(self.photo, text="Save hand…", command=self.export_hand, state="disabled")
         if self.has_photos:
             self.save_button.pack(side=tk.LEFT)
@@ -108,15 +116,21 @@ class PreviewDialog(PreviewController):
         ttk.Label(footer, textvariable=self.status, wraplength=455).pack(side=tk.LEFT)
         self.progress = ttk.Progressbar(footer, mode="indeterminate", length=58)
         self.apply = ttk.Button(footer, text="Apply", command=self.apply_preview, state="disabled")
-        self.apply.pack(side=tk.RIGHT)
-        ttk.Button(footer, text="Cancel", command=root.destroy).pack(side=tk.RIGHT, padx=(0, 8))
+        if not self.image_only:
+            self.apply.pack(side=tk.RIGHT)
+        ttk.Button(footer, text="Close" if self.image_only else "Cancel", command=root.destroy).pack(
+            side=tk.RIGHT, padx=(0, 8))
 
         root.update_idletasks()
         x = max((root.winfo_screenwidth() - root.winfo_reqwidth()) // 2, 0)
         y = max((root.winfo_screenheight() - root.winfo_reqheight()) // 2, 0)
         root.geometry(f"+{x}+{y}")
         root.lift()
-        self.hand.focus_set()
+        (self.choose_image if self.image_only else self.hand).focus_set()
+
+    def set_style(self, index):
+        self.hand.current(index)
+        self.choose_preset()
 
     def draw(self, _event=None):
         self.canvas.delete("ink")
@@ -127,7 +141,7 @@ class PreviewDialog(PreviewController):
             x, y = self.canvas.winfo_width() / 2, self.canvas.winfo_height() / 2
             title = "Match handwriting from a photo" if self.has_photos else "Use a saved hand"
             hint = (PHOTO_HINT + "\nYour photo stays on this computer. Difficult samples can take longer."
-                    "\nSave the hand to reuse it without the photo." if self.has_photos else
+                    "\nClick Apply when the preview is ready. Saving is optional." if self.has_photos else
                     SAVED_HINT)
             self.canvas.create_text(x, y - 32, text=title, font="TkHeadingFont",
                                     fill="#1e2835", tags="hint")
@@ -229,7 +243,9 @@ class PreviewDialog(PreviewController):
             parent=self.root, title="Open a saved hand" if saved else "Choose a handwriting photo",
             filetypes=HAND_FILES if saved else [("Handwriting photos", "*.jpg *.jpeg *.png *.webp *.tif *.tiff *.bmp")],
         )
-        self.open_reference(filename, saved)
+        if filename:
+            self.set_style(PHOTO_INDEX)
+            self.open_reference(filename, saved)
 
     def export_hand(self):
         if self.photo_recipe is None:

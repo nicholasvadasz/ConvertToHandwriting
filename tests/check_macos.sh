@@ -19,6 +19,9 @@ py="$app/Frameworks/Python.framework/Versions/Current"
 ls -l "$app/MacOS"
 find "$res" -name python3
 python -m zipfile -e universal.zip "$workspace/installed"
+if [[ -n "${PENGPT_MAC_ZIP:-}" ]]; then
+  python -m zipfile -e "$PENGPT_MAC_ZIP" "$workspace/with photos"
+fi
 export INKSCAPE_COMMAND="$app/MacOS/inkscape"
 export PATH="$app/MacOS:$res/bin:$PATH"
 export PYTHONPATH="$res/share/inkscape/extensions:$res/lib/python3.10/site-packages"
@@ -31,6 +34,9 @@ for python_bin in "$app/MacOS/python3" "$res/bin/python3" "$py/bin/python3"; do
   if [[ -x "$python_bin" ]]; then
     echo "Testing $python_bin"
     "$python_bin" -B -u tests/check_dialogs.py --extension "$workspace/installed/pengpt_handwriting"
+    if [[ -n "${PENGPT_MAC_ZIP:-}" ]]; then
+      "$python_bin" -B -u tests/check_image_flow.py --extension "$workspace/with photos/pengpt_handwriting"
+    fi
     exit 0
   fi
 done

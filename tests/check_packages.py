@@ -11,7 +11,7 @@ ROOT = "pengpt_handwriting/"
 MODEL = "4470544dc428d1da41a7c5c6096652556b1dc6afc4c87d1ccd1ee62716153514"
 
 
-def check(path, full, kit=False):
+def check(path, full, kit=False, mac=False):
     with path.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     assert path.with_suffix(".zip.sha256").read_text().split() == [digest, path.name]
@@ -47,11 +47,28 @@ def check(path, full, kit=False):
                     assert header[:2] == b"MZ", n
                     stream.seek(int.from_bytes(header[60:64], "little"))
                     assert stream.read(6) == b"PE\0\0\x64\x86", n
-        elif kit:
-            assert all(n.endswith((".py", ".inx", ".png", ".txt", ".npz", ".model", "/NOTICE", "/LICENSE"))
-                       for n in names)
-            required.extend(["photo-runtime/verify.py", "photo-runtime/INSTALL.txt",
-                             "photo-runtime/requirements.txt", "pengpt_photo_worker.py",
+        elif kit or mac:
+            if mac:
+                package = "photo-runtime/macos-arm64-cp310/"
+                required.extend([package + name for name in (
+                    "torch/_C.cpython-310-darwin.so", "torch/lib/libtorch_cpu.dylib",
+                    "numpy/__init__.py", "scipy/__init__.py", "skimage/__init__.py",
+                    "PIL/Image.py", "sentencepiece/__init__.py")])
+                assert ROOT + "photo-runtime/verify.py" not in names
+                for name in names:
+                    assert not name.lower().endswith((".pyd", ".exe", ".dll", ".pyc")), name
+                    if not name.endswith((".so", ".dylib")):
+                        continue
+                    with archive.open(name) as stream:
+                        header = stream.read(12)
+                    assert (header[:8].hex() == "cffaedfe0c000001"
+                            or header.hex() == "cafebabe000000010100000c"), name
+            else:
+                assert all(n.endswith((".py", ".inx", ".png", ".txt", ".npz", ".model", "/NOTICE", "/LICENSE"))
+                           for n in names)
+                required.extend(["photo-runtime/verify.py", "photo-runtime/INSTALL.txt",
+                                 "photo-runtime/requirements.txt"])
+            required.extend(["pengpt_photo_worker.py",
                              "pengpt_vendor/photo_fit.py", "pengpt_vendor/photo_model.py",
                              "pengpt_vendor/tracing.py"])
             for item, expected in (
@@ -75,9 +92,12 @@ if __name__ == "__main__":
     parser.add_argument("gallery", type=Path)
     parser.add_argument("windows", nargs="?", type=Path)
     parser.add_argument("--photo-kit", type=Path)
+    parser.add_argument("--mac", type=Path)
     args = parser.parse_args()
     check(args.gallery, full=False)
     if args.windows:
         check(args.windows, full=True)
     if args.photo_kit:
         check(args.photo_kit, full=False, kit=True)
+    if args.mac:
+        check(args.mac, full=False, mac=True)

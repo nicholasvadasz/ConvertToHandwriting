@@ -168,7 +168,7 @@ def check_dialog(tmp, recipe, photo, reference):
     try:
         assert dialog.photo_session.process is None
         assert dialog.has_photos == photo.photos_available()
-        expected_label = "Photo or saved hand" if dialog.has_photos else "Saved hand (.npy)"
+        expected_label = "From image" if dialog.has_photos else "Saved hand (.npy)"
         assert dialog.hand.cget("values")[ui.PHOTO_INDEX] == expected_label
         dialog.hand.current(ui.PHOTO_INDEX)
         dialog.choose_preset()

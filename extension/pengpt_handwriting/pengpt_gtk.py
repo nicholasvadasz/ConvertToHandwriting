@@ -61,8 +61,8 @@ class GtkPreview(PreviewController):
                 raise DialogUnavailable("GTK could not connect to the display.")
             self.build_dialog()
             try:
-                self.hand.set_active(0)
-                if self.window.run() == Gtk.ResponseType.APPLY and self.ready:
+                self.start_preview()
+                if self.window.run() == Gtk.ResponseType.APPLY and self.ready and not self.image_only:
                     return self.visible.rendered
             finally:
                 self.window.hide()
@@ -90,10 +90,14 @@ class GtkPreview(PreviewController):
 
     def build_dialog(self):
         window = self.window = Gtk.Dialog(title="Convert to Handwriting", modal=True)
-        window.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        window.add_button("_Close" if self.image_only else "_Cancel", Gtk.ResponseType.CANCEL)
         self.apply = window.add_button("_Apply", Gtk.ResponseType.APPLY)
         self.apply.set_sensitive(False)
-        window.set_default_response(Gtk.ResponseType.APPLY)
+        if self.image_only:
+            self.apply.set_no_show_all(True)
+            self.apply.hide()
+        else:
+            window.set_default_response(Gtk.ResponseType.APPLY)
         body = window.get_content_area()
         body.set_border_width(12)
         body.set_spacing(8)
@@ -112,7 +116,13 @@ class GtkPreview(PreviewController):
         self.hand = Gtk.ComboBoxText()
         for label in self.hand_names:
             self.hand.append_text(label)
-        row(Gtk.Label(label="Handwriting style"), self.hand)
+        choices = [Gtk.Label(label="Handwriting style"), self.hand]
+        if self.has_photos:
+            self.choose_image = button("Choose image…", lambda: self.choose_file(False))
+            choices.append(self.choose_image)
+            if self.image is not None:
+                choices.append(button("Use selected image", self.use_image))
+        controls = row(*choices)
 
         self.writer = Gtk.ComboBoxText.new_with_entry()
         self.writer.get_child().set_width_chars(10)
@@ -131,8 +141,7 @@ class GtkPreview(PreviewController):
         self.filename = Gtk.Label()
         self.open_button = button("Open .npy…", lambda: self.choose_file(True))
         if self.has_photos:
-            self.photo = row(button("Choose photo…", lambda: self.choose_file(False)),
-                             self.open_button, self.save_button, self.filename)
+            self.photo = row(self.open_button, self.save_button, self.filename)
         else:
             self.photo = row(self.open_button, self.filename)
         self.instructions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
@@ -166,11 +175,19 @@ class GtkPreview(PreviewController):
         self.spinner = Gtk.Spinner()
         row(self.status, self.spinner)
         body.show_all()
+        if self.image_only:
+            samples.hide()
+            self.hand.hide()
+            controls.get_children()[0].hide()
+            self.open_button.hide()
         self.instructions.hide()
         self.photo.hide()
         self.custom.hide()
         self.hand.connect("changed", self.choose_preset)
-        self.hand.grab_focus()
+        (self.choose_image if self.image_only else self.hand).grab_focus()
+
+    def set_style(self, index):
+        self.hand.set_active(index)
 
     def choose_swatch(self, widget, event):
         if event.button == 1:
@@ -283,7 +300,7 @@ class GtkPreview(PreviewController):
             if self.instructions.get_visible():
                 self.path_entry.grab_focus()
             return
-        title = "Save hand" if export else ("Open a saved hand (.npy)" if saved else "Choose photo")
+        title = "Save hand" if export else ("Open a saved hand (.npy)" if saved else "Choose a handwriting image")
         action = Gtk.FileChooserAction.SAVE if export else Gtk.FileChooserAction.OPEN
         # Keep the preview's GLib loop in charge. A synchronous native panel
         # inside Gtk.Dialog.run() can strand the macOS dialog, even on Cancel.
@@ -317,6 +334,7 @@ class GtkPreview(PreviewController):
             if export:
                 self.export_hand(filename)
             else:
+                self.set_style(PHOTO_INDEX)
                 self.open_reference(filename, saved)
 
     def export_hand(self, filename):

@@ -8,7 +8,7 @@ from queue import Empty, SimpleQueue
 from threading import Event, Thread
 
 from pengpt_preload import preload_other_styles
-from pengpt_photo import PhotoSession, load_reference, photos_available
+from pengpt_photo import CanvasImage, PhotoSession, load_reference, photos_available
 from pengpt_presets import PRESETS
 from pengpt_preview import PreviewCache, paths_key
 
@@ -20,7 +20,7 @@ PREVIEW_READY = "Preview ready · Hover over the handwriting to zoom"
 PHOTO_INDEX = len(PRESETS) + 1
 PHOTO_HINT = "Use a straight-on photo of a few lines of dark handwriting on plain paper."
 SAVED_HINT = ("Open a .npy file to reuse a handwriting style.\n"
-              "Create one with Choose photo → Save hand in the optional photo kit.\n\n"
+              "To create one, choose an image in the photo-enabled extension.\n\n"
               "Looking for a built-in hand? Click a sample above or choose Custom Hand ID.")
 
 
@@ -69,7 +69,7 @@ def make_preview(rendered, transforms):
 
 
 class PreviewController:
-    def __init__(self, renderer, sources):
+    def __init__(self, renderer, sources, image=None, image_only=False):
         self.renderer = renderer
         self.sources = sources
         self.layout_id = renderer.layout_id
@@ -95,6 +95,18 @@ class PreviewController:
         self.photo_updates = SimpleQueue()
         self.photo_session = PhotoSession()
         self.has_photos = photos_available()
+        self.image = image
+        self.image_only = image_only
+
+    def start_preview(self):
+        if self.image is not None and self.has_photos:
+            self.use_image()
+        else:
+            self.set_style(0)
+
+    def use_image(self):
+        self.set_style(PHOTO_INDEX)
+        self.open_reference(self.image, False)
 
     def close(self):
         self.cancel_photo()
@@ -109,7 +121,7 @@ class PreviewController:
     @property
     def hand_names(self):
         return tuple(p.name for p in PRESETS.values()) + (
-            "Custom Hand ID", "Photo or saved hand" if self.has_photos else "Saved hand (.npy)")
+            "Custom Hand ID", "From image" if self.has_photos else "Saved hand (.npy)")
 
     def cancel_custom_timer(self):
         if self.custom_timer is not None:
@@ -151,7 +163,7 @@ class PreviewController:
             if self.photo_recipe is not None:
                 self.choose("photo", self.photo_recipe, "your hand")
             elif self.photo_cancel is None:
-                self.prepare_photo("Choose a photo to create a hand or open an existing .npy file."
+                self.prepare_photo("Choose a handwriting image to preview its style on your text."
                                    if self.has_photos else "Open a PenGPT .npy file to preview it on your text.")
             return
         self.cancel_photo()
@@ -184,10 +196,10 @@ class PreviewController:
             return
         self.cancel_photo()
         if saved and Path(filename).suffix.lower() != ".npy":
-            self.prepare_photo("Choose a PenGPT .npy file. To learn from an image, use the photo kit.")
+            self.prepare_photo("Choose a PenGPT .npy file. Use Choose image in the photo-enabled extension for pictures.")
             return
         self.prepare_photo("Opening hand…" if saved else "Opening photo…", busy=True)
-        name = Path(filename).name
+        name = filename.name if isinstance(filename, CanvasImage) else Path(filename).name
         self.set_filename(name if len(name) <= 36 else name[:16] + "…" + name[-16:])
         token = self.photo_cancel = Event()
         self.photo_job = Thread(target=self.fit_photo, args=(filename, token), daemon=True)
@@ -250,6 +262,10 @@ class PreviewController:
             self.visible = preview
             self.draw()
         self.ready = preview is not None
+        if self.ready and self.image_only:
+            message = "Sample preview. Save this hand to reuse it, or select your image and text together."
+        elif self.ready and self.current and self.current[0] == "photo":
+            message = "Click Apply to write your text in this hand. Saving a hand is optional."
         self.show_status(message, busy)
 
     def cached_preview(self, recipe):

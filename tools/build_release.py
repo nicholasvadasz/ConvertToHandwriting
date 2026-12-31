@@ -48,8 +48,34 @@ def photo_files(runtime):
                 yield path
 
 
+def mac_dependencies(packages):
+    """Apple Silicon wheels for the CPython ABI in Inkscape 1.4.4."""
+    for name in ("torch/_C.cpython-310-darwin.so", "torch/lib/libtorch_cpu.dylib",
+                 "numpy/__init__.py", "skimage/__init__.py", "scipy/__init__.py",
+                 "PIL/Image.py", "sentencepiece/__init__.py"):
+        if not (packages / name).is_file():
+            raise ValueError(f"Mac package is missing {name}")
+    for wheel in packages.glob("*.dist-info/WHEEL"):
+        tags = [line for line in wheel.read_text().splitlines() if line.startswith("Tag:")]
+        if not any(tag.endswith("-any") or ("macosx" in tag and tag.endswith("_arm64")
+                   and ("cp310-" in tag or "-abi3-" in tag)) for tag in tags):
+            raise ValueError(f"Wrong architecture or ABI in {wheel}")
+    for path in packages.rglob("*"):
+        relative = path.relative_to(packages)
+        if relative.parts[0] in ("bin", "share") or {"__pycache__", "include"}.intersection(relative.parts):
+            continue
+        if "tests" in relative.parts and relative.as_posix() != "numpy/_core/tests/_natype.py":
+            continue
+        if path.name in (".lock", "direct_url.json") or path.suffix.lower() in (".pyc", ".exe", ".pyd"):
+            continue
+        if path.is_file():
+            yield "photo-runtime/macos-arm64-cp310/" + relative.as_posix(), path
+
+
 def build(output, decoder=None, photo_runtime=None, photo_decoder=None, cpu_probe=None,
-          gallery=False, photo_kit=None):
+          gallery=False, photo_kit=None, mac_packages=None):
+    if mac_packages and not photo_kit:
+        raise ValueError("The offline Mac build also needs the InkSight weights.")
     if (gallery or photo_kit) and any((decoder, photo_runtime, photo_decoder, cpu_probe)):
         raise ValueError("Portable ZIPs must be platform neutral.")
     if gallery and photo_kit:
@@ -90,9 +116,12 @@ def build(output, decoder=None, photo_runtime=None, photo_decoder=None, cpu_prob
         for name, expected in WEIGHTS.items():
             verify(photo_kit / name, expected)
             paths["photo-runtime/inksight/" + name] = photo_kit / name
-        paths["photo-runtime/requirements.txt"] = PROJECT / "tools/photo-requirements.txt"
-        paths["photo-runtime/verify.py"] = PROJECT / "tools/verify_photo_kit.py"
-        paths["photo-runtime/INSTALL.txt"] = PROJECT / "docs/photo-kit.txt"
+        if mac_packages:
+            paths.update(mac_dependencies(mac_packages))
+        else:
+            paths["photo-runtime/requirements.txt"] = PROJECT / "tools/photo-requirements.txt"
+            paths["photo-runtime/verify.py"] = PROJECT / "tools/verify_photo_kit.py"
+            paths["photo-runtime/INSTALL.txt"] = PROJECT / "docs/photo-kit.txt"
     if photo_runtime is not None:
         for path in photo_files(photo_runtime):
             paths["photo-runtime/" + path.relative_to(photo_runtime).as_posix()] = path
@@ -134,13 +163,14 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--gallery", action="store_true", help="Build a portable, source-only extension with hand.npz.")
     parser.add_argument("--photo-kit", type=Path, help="Package InkSight weights for a local macOS or Linux venv.")
+    parser.add_argument("--mac-packages", type=Path, help="Bundle matching Apple Silicon wheels with --photo-kit.")
     parser.add_argument("--cpu-probe", type=Path, help="Baseline Windows x64 CPU feature check.")
     parser.add_argument("--decoder", type=Path, help="Include the locally built Windows x64 decoder.")
     parser.add_argument("--photo-runtime", type=Path, help="Include a prepared Windows x64 photo runtime.")
     parser.add_argument("--photo-decoder", type=Path, help="Include the optional Windows BF16 InkSight decoder.")
     args = parser.parse_args()
     build(args.output, args.decoder, args.photo_runtime, args.photo_decoder, args.cpu_probe,
-          args.gallery, args.photo_kit)
+          args.gallery, args.photo_kit, args.mac_packages)
 
 
 if __name__ == "__main__":

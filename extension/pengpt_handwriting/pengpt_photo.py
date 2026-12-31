@@ -1,13 +1,19 @@
 """Validated PenGPT hand files and cancellable local photo fitting."""
 
+import base64
+import binascii
 from concurrent.futures import CancelledError
+from dataclasses import dataclass
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import platform
 from queue import Empty, Queue
 import subprocess
+import sys
+import tempfile
 from threading import Event, Lock, Thread
 
 from pengpt_preview import PreviewCache, cache_key
@@ -18,6 +24,45 @@ HERE = Path(__file__).resolve().parent
 STYLE_SIZE = 208  # Dimensions of hand.npz's writer embeddings.
 INVALID_STYLE = "Choose a PenGPT hand (.npy) saved by this extension or PenGPT’s hand.py."
 MAX_PHOTO_SIZE = 64 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class CanvasImage:
+    """A directly selected raster. Never fetch URLs or follow paths from an SVG."""
+    name: str
+    href: str
+
+    def fit(self, cancelled, report, session):
+        if cancelled.is_set():
+            raise CancelledError()
+        if self.href[:5].lower() != "data:":
+            raise SamplingError("This image is linked. Use Choose image to open its original file, "
+                                "or embed it in Inkscape.")
+        if len(self.href) > 2 * MAX_PHOTO_SIZE:
+            raise SamplingError("Choose a handwriting image under 64 MB.")
+        header, _, data = self.href.partition(",")
+        formats = {"image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg",
+                   "image/bmp": "bmp", "image/webp": "webp", "image/tiff": "tif"}
+        fields = header[5:].lower().split(";")
+        suffix = formats.get(fields[0])
+        if not suffix or fields[-1] != "base64" or not data:
+            raise SamplingError("Embed a PNG, JPEG, WebP, TIFF or BMP handwriting image in Inkscape.")
+        try:
+            encoded = b"".join(data.encode("ascii").split())
+            if len(encoded) > 4 * ((MAX_PHOTO_SIZE + 2) // 3):
+                raise SamplingError("Choose a handwriting image under 64 MB.")
+            raw = base64.b64decode(encoded, validate=True)
+        except (UnicodeError, binascii.Error) as error:
+            raise SamplingError("Could not decode the image. Try Choose image instead.") from error
+        if not raw or len(raw) > MAX_PHOTO_SIZE:
+            raise SamplingError("Choose a readable handwriting image under 64 MB.")
+        if cancelled.is_set():
+            raise CancelledError()
+        # Reuse exactly the same worker and photo content cache as the picker.
+        with tempfile.TemporaryDirectory(prefix="pengpt-photo-") as folder:
+            path = Path(folder) / ("sample." + suffix)
+            path.write_bytes(raw)
+            return load_reference(path, cancelled, report, session)
 
 
 def recipe_from_style(style):
@@ -65,6 +110,15 @@ def photo_runtime():
         if not windows_x64():
             raise SamplingError("The included photo runtime needs native Windows x64. Open a saved hand (.npy).")
         python = runtime / "python/python.exe"
+    elif (runtime / "macos-arm64-cp310").is_dir():
+        # The Mac package carries its own wheels. Inkscape supplies only the
+        # interpreter, in a new process, with no user or system site packages.
+        if (sys.platform != "darwin" or platform.machine() != "arm64"
+                or sys.version_info[:2] != (3, 10) or int(platform.mac_ver()[0].split(".")[0] or 0) < 14):
+            raise SamplingError("The Mac photo build needs macOS 14+ and Apple Silicon Inkscape 1.4.4.")
+        python = Path(sys.executable)
+        if not (runtime / "macos-arm64-cp310/torch/lib/libtorch_cpu.dylib").is_file():
+            raise SamplingError("Reinstall the complete Mac extension to enable photo matching.")
     else:
         python = runtime / "bin/python"
         if (runtime / "verify.py").is_file() and not (runtime / "verified").is_file():
@@ -142,7 +196,10 @@ class PhotoSession:
 
     def _start(self, backend):
         python, weights = photo_runtime()
-        command = [str(python), "-I", "-B", str(HERE / "pengpt_photo_worker.py"), str(weights)]
+        command = [str(python), "-I", "-B"]
+        if (weights.parent / "macos-arm64-cp310").is_dir():
+            command.append("-S")
+        command.extend([str(HERE / "pengpt_photo_worker.py"), str(weights)])
         self.events = Queue()
         self.backend = backend
         self.process = subprocess.Popen(
@@ -241,6 +298,8 @@ def load_reference(path, cancelled, report, session=None):
     """Cache the fitted hand by image content, independently of the selected SVG."""
     import numpy as np
 
+    if isinstance(path, CanvasImage):
+        return path.fit(cancelled, report, session)
     path = Path(path).resolve()
     if path.suffix.lower() == ".npy":
         return read_hand(path)

@@ -273,7 +273,30 @@ class HandwritingRenderer:
             return rendered
 
 
-def choose_hand(document, sources):
+def selected_image(root, ids):
+    """Only explicit image selections count. A logo inside a text group is not a sample."""
+    from pengpt_photo import CanvasImage
+    selected = set(ids)
+    images = [node for node in root.iter(SVG + "image") if node.get("id") in selected]
+    if len(images) != 1:
+        return None
+    image = images[0]
+    return CanvasImage(image.get(INKSCAPE + "label") or "Selected image",
+                       image.get("href") or image.get("{http://www.w3.org/1999/xlink}href") or "")
+
+
+def preview_image(image):
+    from pengpt_photo import photos_available
+    if not photos_available():
+        raise ConversionError("Install the extension with image matching to use a handwriting sample.")
+    # A preview-only document keeps the original drawing completely untouched.
+    root = etree.fromstring(b'<svg xmlns="http://www.w3.org/2000/svg" width="660" height="90">'
+                            b'<text id="sample" x="15" y="50" style="font-size:25px">'
+                            b'The quick brown fox jumps over the lazy dog.</text></svg>')
+    choose_hand(root.getroottree(), {"sample": (root[0], None)}, image, image_only=True)
+
+
+def choose_hand(document, sources, image=None, image_only=False):
     from pengpt_controller import DialogUnavailable
 
     configure_blas()
@@ -289,7 +312,7 @@ def choose_hand(document, sources):
             pass
         else:
             try:
-                return PreviewDialog(renderer, selected).run()
+                return PreviewDialog(renderer, selected, image, image_only).run()
             except DialogUnavailable:
                 pass
     # Only a missing toolkit or a window creation failure should switch UIs.
@@ -299,7 +322,7 @@ def choose_hand(document, sources):
     except (ImportError, OSError, ValueError, AttributeError) as error:
         raise controls_error() from error
     try:
-        return GtkPreview(renderer, selected).run()
+        return GtkPreview(renderer, selected, image, image_only).run()
     except DialogUnavailable as error:
         raise controls_error() from error
 
@@ -344,10 +367,15 @@ def main():
             os.environ.setdefault("DOCUMENT_PATH", options.input_file)
         xml_parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True)
         document = etree.parse(options.input_file or sys.stdin.buffer, xml_parser)
-        sources, used_ids = selected_text(document.getroot(), options.id)
+        root = document.getroot()
+        image = selected_image(root, options.id) if options.dialog else None
+        if image and len(options.id) == 1:
+            preview_image(image)
+            return 0
+        sources, used_ids = selected_text(root, options.id)
         working = layout_document(document, sources)
         if options.dialog:
-            rendered = choose_hand(working, sources)
+            rendered = choose_hand(working, sources, image)
             if rendered is None:
                 return 0
         else:
