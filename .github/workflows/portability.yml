@@ -18,6 +18,7 @@ jobs:
           - {os: ubuntu-24.04-arm, arch: arm64}
           - {os: macos-15-intel, arch: x64}
           - {os: macos-15, arch: arm64}
+          - {os: macos-26, arch: arm64}
           - {os: windows-2022, arch: x64}
           - {os: windows-2022, arch: x86, numpy: '1.26.4'}
           - {os: windows-11-arm, arch: arm64}
@@ -52,14 +53,14 @@ jobs:
           xvfb-run -a /usr/bin/python3 tests/check_extension.py
 
   photo-kit:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[photo-kit]')
     name: Photo kit / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04, ubuntu-24.04-arm]
+        os: [macos-26, ubuntu-24.04, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v6

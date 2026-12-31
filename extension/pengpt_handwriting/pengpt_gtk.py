@@ -37,7 +37,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 if sys.platform == "darwin":
     _prepare_macos_gio()
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 from pengpt_controller import (DEMO_URL, HOVER_ZOOM, PHOTO_HINT, PHOTO_INDEX, PREVIEW_READY, SAVED_HINT,
                                DialogUnavailable, PreviewController)
@@ -275,6 +275,13 @@ class GtkPreview(PreviewController):
 
     def choose_file(self, saved, export=False):
         if self.chooser is not None or (export and self.photo_recipe is None):
+            return
+        # GTK can terminate the process if its file-chooser schema is absent.
+        schemas = Gio.SettingsSchemaSource.get_default()
+        if not schemas or not schemas.lookup("org.gtk.Settings.FileChooser", True):
+            self.set_status("GTK file browsing is unavailable in this installation.")
+            if self.instructions.get_visible():
+                self.path_entry.grab_focus()
             return
         title = "Save hand" if export else ("Open a saved hand (.npy)" if saved else "Choose photo")
         action = Gtk.FileChooserAction.SAVE if export else Gtk.FileChooserAction.OPEN

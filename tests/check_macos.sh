@@ -30,7 +30,7 @@ export DYLD_LIBRARY_PATH="$res/lib"
 for python_bin in "$app/MacOS/python3" "$res/bin/python3" "$py/bin/python3"; do
   if [[ -x "$python_bin" ]]; then
     echo "Testing $python_bin"
-    "$python_bin" -B tests/check_dialogs.py --extension "$workspace/installed/pengpt_handwriting"
+    "$python_bin" -B -u tests/check_dialogs.py --extension "$workspace/installed/pengpt_handwriting"
     exit 0
   fi
 done

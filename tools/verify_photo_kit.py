@@ -23,7 +23,7 @@ def main():
     if models.fast or len(models.pen.writers) < 2:
         raise RuntimeError("Could not verify the CPU models.")
     (runtime / "verified").write_text(f"{sys.platform} {machine}\n", encoding="ascii")
-    print("Loaded InkSight and PenGPT. Restart Inkscape to use From a photo.")
+    print("Loaded InkSight and PenGPT. Restart Inkscape to use Photo or saved hand.")
 
 
 if __name__ == "__main__":

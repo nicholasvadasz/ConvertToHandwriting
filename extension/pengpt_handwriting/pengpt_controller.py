@@ -19,7 +19,7 @@ CUSTOM_DEBOUNCE_MS = 180
 PREVIEW_READY = "Preview ready · Hover over the handwriting to zoom"
 PHOTO_INDEX = len(PRESETS) + 1
 PHOTO_HINT = "Use a straight-on photo of a few lines of dark handwriting on plain paper."
-SAVED_HINT = ("A .npy file contains handwriting learned from a photo.\n"
+SAVED_HINT = ("Open a .npy file to reuse a handwriting style.\n"
               "Create one with Choose photo → Save hand in the optional photo kit.\n\n"
               "Looking for a built-in hand? Click a sample above or choose Custom Hand ID.")
 

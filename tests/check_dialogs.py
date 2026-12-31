@@ -47,7 +47,7 @@ def main(extension):
         else:
             raise AssertionError("Expected recovery instructions without either toolkit")
 
-    from pengpt_gtk import GtkPreview, Gtk, GLib
+    from pengpt_gtk import GtkPreview, Gtk, Gio, GLib
 
     def spin_until(condition, description):
         deadline = time.monotonic() + 60
@@ -69,7 +69,8 @@ def main(extension):
         os.environ["INKSCAPE_PROFILE_DIR"] = folder
         model = open_model()
         saved = tmp / "A hand é.npy"
-        save_hand(saved, (model.w["writer_emb.weight"][1], 0.0, 0))
+        save_hand(saved, (model.w["writer_emb.weight"][model.writers.index("slc6v")], 0.0, 0))
+        assert read_hand(saved) == read_hand(PROJECT / "docs/Dense-Print.npy")
         original = GtkPreview.build_dialog
         selected = []
         mapped = os.getenv("PENGPT_TEST_GUI") == "1"
@@ -77,6 +78,9 @@ def main(extension):
         def check_picker(dialog):
             # Tests must enter through the actual button and response signal.
             # Calling open_reference directly misses hangs in the native panel.
+            with patch.object(Gio.SettingsSchemaSource, "get_default", return_value=None):
+                dialog.open_button.clicked()
+                assert dialog.chooser is None and "unavailable" in dialog.status.get_text()
             dialog.open_button.clicked()
             picker = dialog.chooser
             assert isinstance(picker, Gtk.FileChooserDialog)
@@ -197,6 +201,27 @@ def main(extension):
 
             dialog.window.run = interact
 
+        def cancel_during_run(dialog):
+            # Include the production modal loop, which is where a nested
+            # blocking platform chooser could freeze the Mac preview.
+            original(dialog)
+            opened.append(dialog)
+
+            def start():
+                dialog.hand.set_active(PHOTO_INDEX)
+                dialog.open_button.clicked()
+                assert dialog.chooser.get_mapped()
+                dialog.schedule(100, cancel_and_reopen)
+
+            def cancel_and_reopen():
+                dialog.chooser.response(Gtk.ResponseType.CANCEL)
+                assert dialog.chooser is None and dialog.window.get_mapped()
+                dialog.open_button.clicked()
+                assert dialog.chooser.get_mapped()
+                dialog.window.response(Gtk.ResponseType.CANCEL)
+
+            dialog.schedule(100, start)
+
         # macOS must never even probe Tk. Failing to create a Tk window
         # before opening GTK can still leave a native panic at shutdown.
         default_import = builtins.__import__
@@ -212,6 +237,12 @@ def main(extension):
             with patch.object(GtkPreview, "build_dialog", build):
                 result = launch()
                 assert selected and result == selected[0]
+            if mapped:
+                opened = []
+                with patch.object(GtkPreview, "build_dialog", cancel_during_run):
+                    assert launch() is None
+                assert len(opened) == 1 and opened[0].chooser is None
+                print("Live preview loop passed open, cancel, reopen and parent shutdown.")
             with patch.object(Gtk.Dialog, "run", return_value=Gtk.ResponseType.CANCEL):
                 assert launch() is None
             with patch.object(Gtk, "init_check", return_value=(False, [])):
@@ -259,6 +290,9 @@ def main(extension):
 
 
 if __name__ == "__main__":
+    if os.getenv("PENGPT_TEST_GUI") == "1":
+        import faulthandler
+        faulthandler.dump_traceback_later(150, exit=True)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--extension", type=Path, default=PROJECT / "extension/pengpt_handwriting")
     main(parser.parse_args().extension.resolve())

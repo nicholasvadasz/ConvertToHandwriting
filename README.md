@@ -26,9 +26,10 @@ It runs offline with Inkscape's Python, Inkex, lxml, tinycss2 and NumPy.
 
 ### How the preview opens
 
-On macOS, the extension opens GTK 3 directly through PyGObject. This avoids
-starting Tcl/Tk and keeps the workaround for Inkscape builds missing
-`GioUnix.DesktopAppInfo`. No changes to Inkscape.app are required.
+On macOS, the extension uses GTK 3 for the preview and file browser.
+Opening a file leaves the preview's event loop running. The extension skips
+Tcl/Tk and handles Inkscape builds missing `GioUnix.DesktopAppInfo`.
+No changes to Inkscape.app are required.
 If you enabled the built-in form in an earlier release, use the new folder's
 `pengpt_convert.inx` to restore the interactive preview.
 
@@ -43,9 +44,12 @@ with the contents of `inkscape-controls.txt` and restart Inkscape. This enables
 Inkscape's built-in controls and Live Preview for presets, custom writer IDs
 and saved hands. Reinstalling the ZIP restores automatic selection.
 
-Both dialogs were tested with **Inkscape 1.4.4 on Windows x64**. The renderer
-also passed 32-bit Windows Python tests. Native macOS, Linux and ARM64 testing
-is pending. See the [portability workflow](.github/workflows/portability.yml).
+The [portability workflow](.github/workflows/portability.yml) checks the
+packaged renderer on Windows, Linux and macOS. Linux and macOS jobs also
+open the preview and file browser, cancel and reopen it, recover from
+invalid files, load a saved hand, export it and apply the result.
+See [test runs](https://github.com/nicholasvadasz/ConvertToHandwriting/actions)
+for results by operating system and architecture.
 
 ## Use
 
@@ -70,10 +74,25 @@ the most likely strokes. Raise variation and change the seed to explore
 another rendering. The [PenGPT demo](https://greydanus.github.io/pengpt/) is a
 place to browse hands.
 
-### Match a hand from a photo
+### Open a saved hand
 
-In the universal ZIP, use **Saved hand → Open hand…** to load a fitted `.npy`
-file. You can transfer a hand between machines without the original photo.
+Choose a sample or **Custom Hand ID** to browse the built-in styles. These
+work without a file. A saved hand is a small PenGPT `.npy` file that you
+can reuse with different text or transfer to another computer.
+
+1. If you don't have a file yet, download [Dense Print.npy](https://raw.githubusercontent.com/nicholasvadasz/ConvertToHandwriting/v1.2.4-rc.6/docs/Dense-Print.npy)
+   to try it. It contains the built-in PenGPT style `slc6v`.
+2. Select text in Inkscape and choose **Extensions → Text → Convert to Handwriting**.
+3. Choose **Saved hand (.npy) → Open .npy…**. In the photo kit, use
+   **Photo or saved hand → Open .npy…**. Select the file and check the
+   preview before clicking **Apply**.
+
+On a Mac with the universal ZIP, you can also select the file in Finder,
+press **⌥⌘C** to copy its path, paste it into the empty saved-hand preview
+and press **Return**. Opening a file uses that style for this conversion.
+It doesn't add a permanent entry to the dropdown.
+
+### Create a saved hand from a photo
 
 To fit a new hand, install one of these optional GitHub releases in place of
 the universal ZIP. Each includes both models and uses the same preview.
@@ -83,7 +102,7 @@ the universal ZIP. Each includes both models and uses the same preview.
 | `-windows-x64.zip` (696 MB) | Native x64 Windows and x64 Inkscape. Includes a private offline runtime and native CPU acceleration. Allow about 1.3 GB on disk. |
 | Experimental `-photo-kit.zip` (508 MB) | Apple Silicon or glibc Linux on x86-64 or ARM64. Follow the [one-time Python 3.12 setup](docs/photo-kit.txt) with internet access. |
 
-1. Choose **From a photo** in the handwriting style dropdown, then **Choose photo…**.
+1. Choose **Photo or saved hand** in the handwriting style dropdown, then **Choose photo…**.
    InkSight starts loading in the background while you pick the file.
    Use a straight-on photo of a few lines of dark handwriting on plain paper.
    Leave a margin around the words. JPEG, PNG, WebP, TIFF and BMP work.
@@ -91,7 +110,7 @@ the universal ZIP. Each includes both models and uses the same preview.
    PenGPT learns the style from three to eight clear words and writes your selected
    Inkscape text in that hand. A difficult photo can take a minute or more.
 3. Use **Save hand…** to keep a small PenGPT `.npy` file before clicking **Apply**.
-   Next time, pick **From a photo → Open hand…** to skip the fit. Files produced
+   Next time, pick **Open .npy…** to skip the fit. Files produced
    by PenGPT's `hand.py` also work.
 
 Use your own writing or a sample you have permission to use. The result is
