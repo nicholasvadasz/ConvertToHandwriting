@@ -1,4 +1,4 @@
-"""Native GTK 3 preview for Inkscape installations without a working Tk."""
+"""GTK 3 preview for macOS and for other Inkscape installations without working Tk."""
 
 from pathlib import Path
 import sys

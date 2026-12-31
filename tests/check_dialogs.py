@@ -1,12 +1,15 @@
 """Exercise automatic UI selection and real GTK controls without opening a user window."""
 
 import argparse
+import builtins
 from contextlib import ExitStack
+import json
 import os
 from pathlib import Path
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from lxml import etree
@@ -21,6 +24,7 @@ def main(extension):
         inkscape = Path(sys.executable).resolve().parent.parent
         sys.path.append(str(inkscape / "share/inkscape/extensions"))
         os.environ["INKSCAPE_COMMAND"] = str(inkscape / "bin/inkscape.com")
+    import pengpt_handwriting as extension_main
     from pengpt_handwriting import choose_hand, ConversionError
     from pengpt_photo import save_hand, read_hand
     from pengpt_sampling import open_model
@@ -99,10 +103,40 @@ def main(extension):
 
             dialog.window.run = interact
 
-        # No tkinter module at all. Exercise real SVG measurement and inference.
+        # macOS must never even probe Tk. Failing to create a Tk window
+        # before opening GTK can still leave a native panic at shutdown.
+        default_import = builtins.__import__
+
+        def no_tk(name, *args, **kwargs):
+            if name.split(".")[0] in {"pengpt_dialog", "tkinter", "_tkinter"}:
+                raise AssertionError(f"macOS attempted to load {name}")
+            return default_import(name, *args, **kwargs)
+
+        with ExitStack() as mac:
+            mac.enter_context(patch.object(extension_main, "sys", SimpleNamespace(platform="darwin")))
+            mac.enter_context(patch.object(builtins, "__import__", no_tk))
+            with patch.object(GtkPreview, "build_dialog", build):
+                result = launch()
+                assert selected and result == selected[0]
+            with patch.object(Gtk.Dialog, "run", return_value=Gtk.ResponseType.CANCEL):
+                assert launch() is None
+            with patch.object(Gtk, "init_check", return_value=(False, [])):
+                try:
+                    launch()
+                except ConversionError as error:
+                    assert "inkscape-controls.txt" in str(error)
+                else:
+                    raise AssertionError("macOS needs recovery instructions without GTK")
+        print("Mac dispatch passed Apply, reopen, Cancel and no-display recovery without importing Tk.")
+        if sys.platform == "darwin":
+            return
+
+        # Other platforms must retain the automatic fallback when Tk is absent.
         with patch.dict(sys.modules, {"tkinter": None}), patch.object(GtkPreview, "build_dialog", build):
             result = launch()
-            assert selected and result == selected[0]
+            assert len(selected) == 2 and result is selected[1]
+            # The persistent cache encodes fresh (text, path) tuples as lists.
+            assert json.dumps(selected[0]) == json.dumps(selected[1])
         print("GTK fallback passed presets, cache, custom debounce, Cairo drawing, saved hand and Apply.")
 
     import pengpt_dialog as tk_ui

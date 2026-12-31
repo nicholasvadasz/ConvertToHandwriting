@@ -279,15 +279,19 @@ def choose_hand(document, sources):
     configure_blas()
     renderer = HandwritingRenderer(document, list(sources))
     selected = {id_: source for id_, (source, _) in sources.items()}
-    try:
-        from pengpt_dialog import PreviewDialog
-    except (ImportError, OSError):
-        pass
-    else:
+    # On macOS even a failed Tk window can leave Tcl teardown callbacks
+    # behind. A native Tcl panic cannot be caught by a Python try/except.
+    # Choose GTK before importing the Tk module, including on repeat runs.
+    if sys.platform != "darwin":
         try:
-            return PreviewDialog(renderer, selected).run()
-        except DialogUnavailable:
+            from pengpt_dialog import PreviewDialog
+        except (ImportError, OSError):
             pass
+        else:
+            try:
+                return PreviewDialog(renderer, selected).run()
+            except DialogUnavailable:
+                pass
     # Only a missing toolkit or a window creation failure should switch UIs.
     # Cancellation, render errors and failed imports of hand files must not.
     try:
@@ -302,7 +306,7 @@ def choose_hand(document, sources):
 
 def controls_error():
     return ConversionError(
-        "Neither Tk nor GTK could open a preview. To use Inkscape's own controls, "
+        "The handwriting preview could not open. To use Inkscape's own controls, "
         "close Inkscape, copy the contents of inkscape-controls.txt over pengpt_convert.inx "
         "in the installed pengpt_handwriting folder, then reopen Inkscape."
     )

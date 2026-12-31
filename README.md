@@ -26,17 +26,18 @@ It runs offline with Inkscape's Python, Inkex, lxml, tinycss2 and NumPy.
 
 ### How the preview opens
 
-The extension tries Tk first. If Tkinter is missing or the window can't open,
-it automatically uses GTK 3 through PyGObject. Both dialogs share a renderer,
+On macOS, the extension opens GTK 3 directly through PyGObject. This avoids
+starting Tcl/Tk and keeps the workaround for Inkscape builds missing
+`GioUnix.DesktopAppInfo`. No changes to Inkscape.app are required.
+If you enabled the built-in form in an earlier release, use the new folder's
+`pengpt_convert.inx` to restore the interactive preview.
+
+On Windows and Linux the extension tries Tk first and switches to GTK if
+Tkinter is missing or the window can't open. Both dialogs share a renderer,
 the preview cache, and the same Apply behavior. GTK can still convert text
 without the Cairo drawing bindings, though the preview image needs them.
 
-RC4 handles the missing `GioUnix.DesktopAppInfo` symbol in some macOS
-Inkscape packages inside the extension process. It leaves the app bundle
-unchanged. If you enabled the built-in form in RC3, use the new folder's
-`pengpt_convert.inx` to get the interactive preview back.
-
-If neither toolkit can open a window, close Inkscape. In the installed
+If the preview can't open a window, close Inkscape. In the installed
 `pengpt_handwriting` folder, replace the contents of `pengpt_convert.inx`
 with the contents of `inkscape-controls.txt` and restart Inkscape. This enables
 Inkscape's built-in controls and Live Preview for presets, custom writer IDs
