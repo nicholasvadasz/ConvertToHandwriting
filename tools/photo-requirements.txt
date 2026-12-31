@@ -1,0 +1,7 @@
+# Runtime for the isolated photo worker, Python 3.12.
+numpy==2.2.6
+scipy==1.15.3
+Pillow==11.3.0
+sentencepiece==0.2.1
+scikit-image==0.25.2
+torch==2.8.0

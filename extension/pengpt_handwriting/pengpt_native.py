@@ -1,8 +1,9 @@
 """Run the handwriting model's token decoder with packed weights on x64 Windows."""
 
-from ctypes import CDLL, Structure, c_float, c_int, c_void_p, sizeof
+from ctypes import CDLL, Structure, c_float, c_int, c_void_p
 from pathlib import Path
-import sys
+
+from pengpt_cpu import AVX2_FMA, capabilities
 
 import numpy as np
 
@@ -84,13 +85,7 @@ class NativeDecoder:
 
 
 def load_native_decoder(model, checkpoint):
-    if sys.platform != "win32" or sizeof(c_void_p) != 8:
-        return None
-    if int(np.__version__.split(".")[0]) >= 2:
-        from numpy._core._multiarray_umath import __cpu_features__
-    else:
-        from numpy.core._multiarray_umath import __cpu_features__
-    if not (__cpu_features__.get("AVX2") and __cpu_features__.get("FMA3")):
+    if not capabilities() & AVX2_FMA:
         return None
     library = checkpoint.with_name(LIBRARY)
     try:

@@ -13,3 +13,24 @@ from the PenGPT release models-2026-11-16. This distribution follows
 Apache-2.0 attribution and notice requirements.
 https://github.com/greydanus/pengpt/releases/tag/models-2026-11-16
 SHA-256: 4470544dc428d1da41a7c5c6096652556b1dc6afc4c87d1ccd1ee62716153514
+
+Photo fitting adapts inference/hand.py, inference/tracing.py and pengpt.py
+from PenGPT commit 2345402e36b941e5a08f12a62cc8ef81cbfb0022, Apache-2.0.
+These files have been modified for local recognition and inference only.
+
+The Windows photo build and photo kit include Google's InkSight model (Apache-2.0)
+as distributed by PenGPT in the release linked above.
+https://huggingface.co/Derendering/InkSight-Small-p
+inksight-weights.npz SHA-256: 0f64b70c5baec9a07560e7c8b5d8add6ded5dade032f0b896227f4099c22eabe
+inksight-spm.model SHA-256: 6ddd8c381ab9608a0dde7c517da11874b301011734d3b846b5ca5c28875e9884
+
+The Windows build's Python interpreter and its packages retain their respective
+licenses. See photo-runtime/python/LICENSE.txt and the license, notice and
+metadata files in photo-runtime/packages/*.dist-info.
+
+The full build includes SentencePiece 0.2.1 by the SentencePiece Authors,
+distributed under the Apache License 2.0 included in LICENSE.
+https://github.com/google/sentencepiece/tree/v0.2.1
+
+CPython's standard bytecode caches in the full build are generated from the
+included package sources. The original source files and notices are retained.

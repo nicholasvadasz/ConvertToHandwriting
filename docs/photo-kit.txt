@@ -1,0 +1,38 @@
+Convert to Handwriting | Experimental photo kit
+
+For native Apple Silicon and 64-bit Linux (glibc on x86-64 or ARM64).
+Use Python 3.12 with venv and pip. Try the universal ZIP first. Photo
+matching needs its preview window to work with Tk or GTK 3. Both use
+NumPy in Inkscape's own Python. Inkscape's built-in form supports saved
+hands only.
+
+This kit includes both models. It needs an internet connection once to
+install compatible Python packages in a private folder. Installation can
+take several GB. Inference runs offline on the CPU in full precision.
+
+1. Back up an older pengpt_handwriting folder outside User extensions.
+2. Extract the kit's pengpt_handwriting folder into User extensions.
+   Find that directory under Preferences > System in Inkscape.
+3. In Terminal, change to the installed pengpt_handwriting folder.
+   Run each command in order. Stop if any command fails.
+
+   python3.12 -m venv photo-runtime
+
+   On x86-64 Linux only, install the CPU build of PyTorch first to avoid
+   downloading the CUDA packages.
+
+   photo-runtime/bin/python -m pip install --only-binary=:all: --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+
+   On all supported systems, complete installation and check both models.
+
+   photo-runtime/bin/python -m pip install --only-binary=:all: -r photo-runtime/requirements.txt
+   photo-runtime/bin/python -IB photo-runtime/verify.py
+
+4. Restart Inkscape. Select text and open Extensions > Text > Convert to
+   Handwriting. Choose From a photo. Save the fitted hand as a .npy file
+   for use in any edition.
+
+Do not move the configured environment between computers. Install a fresh
+copy on each machine. No system packages or Inkscape files need editing.
+If verification fails, the normal hands remain available. For an offline
+transfer, save the fitted hand on a computer with working photo support.

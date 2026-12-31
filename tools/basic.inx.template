@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
+  <name>Convert to Handwriting…</name>
+  <id>org.pengpt.inkscape.convert</id>
+  <param name="preset" type="optiongroup" appearance="combo" gui-text="Hand">
+    <option value="simple-print">Simple Print</option>
+    <option value="dense-print">Dense Print</option>
+    <option value="basic-cursive">Basic Cursive</option>
+    <option value="intense-cursive">Intense Cursive</option>
+    <option value="custom">Custom Hand ID</option>
+    <option value="saved">Saved hand</option>
+  </param>
+  <label appearance="header">Custom Hand ID</label>
+  <param name="writer" type="string" gui-text="Writer ID">qap4n</param>
+  <param name="temperature" type="float" min="0" max="1" precision="2" gui-text="Variation">0</param>
+  <label appearance="header">Saved hand</label>
+  <param name="saved" type="path" mode="file" filetypes="npy" gui-text="Hand file (.npy)"/>
+  <label appearance="header">Custom and saved hands</label>
+  <param name="seed" type="int" min="0" max="2147483647" gui-text="Seed">0</param>
+  <label>Choose a hand at the top. Presets ignore the other fields.</label>
+  <effect needs-live-preview="true" show-stderr="true">
+    <object-type>all</object-type>
+    <effects-menu>
+      <submenu name="Text"/>
+    </effects-menu>
+  </effect>
+  <script>
+    <command location="inx" interpreter="python">pengpt_handwriting.py</command>
+  </script>
+</inkscape-extension>

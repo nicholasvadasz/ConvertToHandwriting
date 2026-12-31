@@ -1,0 +1,8 @@
+LIBRARY libiomp5md.dll
+EXPORTS
+__kmpc_fork_call
+__kmpc_for_static_init_4
+__kmpc_for_static_init_4u
+__kmpc_barrier
+__kmpc_for_static_fini
+__kmpc_global_thread_num

@@ -254,7 +254,8 @@ class HandwritingRenderer:
         return self.layout
 
     def render(self, recipe, preload=None, check_cancelled=None):
-        if not (0 <= recipe[1] <= 1 and recipe[2] >= 0):
+        max_temperature = 1.5 if isinstance(recipe[0], tuple) else 1
+        if not (0 <= recipe[1] <= max_temperature and recipe[2] >= 0):
             raise ConversionError("Use variation 0–1 and a nonnegative seed.")
         with PreviewCache() as cache:
             key = paths_key(self.layout_id, recipe, self.checkpoint) if self.layout_id is not None else None
@@ -273,14 +274,38 @@ class HandwritingRenderer:
 
 
 def choose_hand(document, sources):
+    from pengpt_controller import DialogUnavailable
+
     configure_blas()
+    renderer = HandwritingRenderer(document, list(sources))
+    selected = {id_: source for id_, (source, _) in sources.items()}
     try:
         from pengpt_dialog import PreviewDialog
-    except ImportError as error:
-        raise ConversionError("The handwriting preview requires Tkinter in Inkscape's Python.") from error
-    renderer = HandwritingRenderer(document, list(sources))
-    dialog = PreviewDialog(renderer, {id_: source for id_, (source, _) in sources.items()})
-    return dialog.run()
+    except (ImportError, OSError):
+        pass
+    else:
+        try:
+            return PreviewDialog(renderer, selected).run()
+        except DialogUnavailable:
+            pass
+    # Only a missing toolkit or a window creation failure should switch UIs.
+    # Cancellation, render errors and failed imports of hand files must not.
+    try:
+        from pengpt_gtk import GtkPreview
+    except (ImportError, OSError, ValueError) as error:
+        raise controls_error() from error
+    try:
+        return GtkPreview(renderer, selected).run()
+    except DialogUnavailable as error:
+        raise controls_error() from error
+
+
+def controls_error():
+    return ConversionError(
+        "Neither Tk nor GTK could open a preview. To use Inkscape's own controls, "
+        "close Inkscape, copy the contents of inkscape-controls.txt over pengpt_convert.inx "
+        "in the installed pengpt_handwriting folder, then reopen Inkscape."
+    )
 
 
 def boolean(value):
@@ -298,11 +323,13 @@ def main():
     parser.add_argument("--output")
     parser.add_argument("--id", action="append", default=[])
     parser.add_argument("--selected-nodes", action="append", help=argparse.SUPPRESS)
-    parser.add_argument("--preset", "--hand", choices=(*PRESETS, "custom"), default="custom")
+    parser.add_argument("--preset", "--hand", choices=(*PRESETS, "custom", "saved"), default="custom")
+    parser.add_argument("--saved", default="", help="Saved .npy file for the Saved hand option.")
     parser.add_argument("--preload", type=boolean, default=False)
     parser.add_argument("--dialog", type=boolean, default=False, help=argparse.SUPPRESS)
     parser.add_argument("--preview-only", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--writer", default="")
+    parser.add_argument("--hand-file", type=Path, help="Use a saved PenGPT .npy hand or a handwriting photo.")
     parser.add_argument("--temperature", type=float, default=0)
     parser.add_argument("--seed", type=int, default=0)
     # An Inkscape window opened before an update can still send the old parameter.
@@ -322,6 +349,18 @@ def main():
         else:
             preset = PRESETS.get(options.preset)
             recipe = (options.writer.strip(), options.temperature, options.seed) if preset is None else preset[1:]
+            if options.preset == "saved":
+                from pengpt_photo import read_hand
+                saved = Path(options.saved)
+                if saved.suffix.lower() != ".npy" or not saved.is_file():
+                    raise ConversionError("Choose a saved PenGPT hand (.npy).")
+                vector, temperature, _ = read_hand(saved)
+                recipe = (vector, temperature, options.seed)
+            elif options.hand_file:
+                from threading import Event
+                from pengpt_photo import load_reference
+                vector, temperature, _ = load_reference(options.hand_file, Event(), lambda message: None)
+                recipe = (vector, temperature, options.seed)
             rendered = HandwritingRenderer(working, list(sources)).render(
                 recipe, preload=options.preset if options.preload else None
             )

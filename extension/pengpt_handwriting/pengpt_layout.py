@@ -66,13 +66,31 @@ def load_svg(path):
         return inkex.load_svg(file)
 
 
+def find_inkscape():
+    configured = os.getenv("INKSCAPE_COMMAND")
+    if configured:
+        return configured
+    interpreter = Path(sys.executable)
+    candidates = []
+    if sys.platform == "win32":
+        candidates.extend(interpreter.with_name(n) for n in ("inkscape.com", "inkscape.exe"))
+    elif sys.platform == "darwin":
+        # Standard, user-local, and renamed Inkscape.app bundles.
+        for parent in interpreter.parents:
+            if parent.name == "Contents" and parent.parent.suffix == ".app":
+                candidates.append(parent / "MacOS" / "inkscape")
+        for prefix in (Path("/Applications"), Path.home() / "Applications"):
+            candidates.append(prefix / "Inkscape.app" / "Contents" / "MacOS" / "inkscape")
+    elif os.getenv("APPDIR"):
+        candidates.append(Path(os.environ["APPDIR"]) / "usr" / "bin" / "inkscape")
+    for candidate in candidates:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return shutil.which("inkscape")
+
+
 def inkscape_command(profile_dir):
-    sibling = Path(sys.executable).with_name("inkscape.com")
-    executable = os.getenv("INKSCAPE_COMMAND")
-    if not executable:
-        executable = str(sibling) if sibling.is_file() else (
-            shutil.which("inkscape") or shutil.which("inkscape.exe")
-        )
+    executable = find_inkscape()
     if not executable:
         raise inkex.AbortExtension("Could not find the Inkscape executable to measure the paragraph.")
     env = os.environ.copy()
@@ -196,11 +214,17 @@ def add_probe(probe, source, identifiers, wrapped, shape_inside):
     size_cache = {}
     pending = None
 
-    def append_text(target, value, font, size, visible):
+    def append_text(target, value, font, size, visible, preserve):
         nonlocal pending
         for match in re.finditer(r"\s+|\S+", value or ""):
             fragment = match.group()
             if fragment.isspace():
+                # Splitting a normal text run at word boundaries leaves a whitespace-only
+                # tail. Inkscape drops it unless xml:space is preserved. Keep the single
+                # collapsed space in this unwrapped measuring copy, never in the SVG.
+                if (not preserve and pending is not None and match.end() < len(value)
+                        and not fragment.strip(" \t\r\n")):
+                    fragment = "\u00a0"
                 pending = None
                 if len(target):
                     target[-1].tail = (target[-1].tail or "") + fragment
@@ -214,7 +238,7 @@ def add_probe(probe, source, identifiers, wrapped, shape_inside):
             pending.pieces.append(piece)
             target.add(inkex.Tspan(id=piece.id)).text = fragment
 
-    def copy_text(element, root=False):
+    def copy_text(element, root=False, preserve=False):
         nonlocal pending
         local = element.cascaded_style()
         computed = dict(element.specified_style())
@@ -241,15 +265,17 @@ def add_probe(probe, source, identifiers, wrapped, shape_inside):
         target.style = style
         font = {key: computed[key] for key in FONT_PROPERTIES if key in computed}
         visible = computed.get("visibility", "visible") not in ("hidden", "collapse")
-        append_text(target, element.text, font, size, visible)
+        preserve = element.get(XML + "space", "preserve" if preserve else "default") == "preserve"
+        preserve = preserve or computed.get("white-space") in ("pre", "pre-wrap", "break-spaces")
+        append_text(target, element.text, font, size, visible, preserve)
         for child in element:
             if child.tag == SVG + "tspan":
-                span = copy_text(child)
+                span = copy_text(child, preserve=preserve)
                 if span is not None:
                     target.add(span)
             elif child.tag not in (SVG + "title", SVG + "desc", SVG + "metadata") and isinstance(child.tag, str):
                 raise inkex.AbortExtension("Select a normal text object or an SVG 2 text box.")
-            append_text(target, child.tail, font, size, visible)
+            append_text(target, child.tail, font, size, visible, preserve)
         if not root and (element.get(ROLE) == "line" or element.get("y") is not None):
             pending = None
         return target

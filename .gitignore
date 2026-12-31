@@ -1,5 +1,6 @@
 __pycache__/
 *.py[cod]
 /dist/
+/extension/pengpt_handwriting/photo-runtime/
 /extension/pengpt_handwriting/pengpt_vendor/*.dll
 *.lib

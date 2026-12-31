@@ -67,5 +67,5 @@ def layout_key(document, source_ids):
         snapshot = etree.tostring(root, method="c14n", with_comments=False)
     except etree.C14NError:
         return None
-    return cache_key("layout", "fixed-stroke-v2", source_ids, os.getenv("DOCUMENT_PATH"),
+    return cache_key("layout", "fixed-stroke-v3", source_ids, os.getenv("DOCUMENT_PATH"),
                      os.getenv("INKSCAPE_COMMAND"), snapshot)
