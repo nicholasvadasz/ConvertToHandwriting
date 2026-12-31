@@ -34,6 +34,9 @@ jobs:
       - run: python tools/build_release.py universal.zip --gallery
       - run: python tests/check_packages.py universal.zip
       - run: python tests/check_portable.py universal.zip --architecture ${{ matrix.arch }}
+      - name: Exercise the preview with Inkscape 1.4.4 for macOS
+        if: runner.os == 'macOS'
+        run: bash tests/check_macos.sh
       - name: Exercise both preview toolkits and the recovery form in Linux Inkscape
         if: runner.os == 'Linux'
         run: |
