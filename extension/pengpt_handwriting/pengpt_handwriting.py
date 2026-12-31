@@ -292,7 +292,7 @@ def choose_hand(document, sources):
     # Cancellation, render errors and failed imports of hand files must not.
     try:
         from pengpt_gtk import GtkPreview
-    except (ImportError, OSError, ValueError) as error:
+    except (ImportError, OSError, ValueError, AttributeError) as error:
         raise controls_error() from error
     try:
         return GtkPreview(renderer, selected).run()

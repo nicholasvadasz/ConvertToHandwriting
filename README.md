@@ -16,10 +16,12 @@ It runs offline with Inkscape's Python, Inkex, lxml, tinycss2 and NumPy.
 
 1. If upgrading from an earlier version, including Portable or Basic, move the old
    `pengpt_handwriting` folder out of User extensions first to keep a backup.
-2. In Inkscape, open **Extensions → Manage Extensions** and install the ZIP
-   from the local file button on the second tab. You can also extract the
-   `pengpt_handwriting` folder directly into **User extensions**, listed under
-   **Edit → Preferences → System**.
+2. On **macOS**, unzip the download and open **Inkscape → Preferences →
+   System → User extensions → Open**. Copy the entire `pengpt_handwriting`
+   folder there. This works even when Manage Extensions won't open.
+   On Windows and Linux, use **Extensions → Manage Extensions** and select the
+   local ZIP on the second tab, or use **Edit → Preferences → System** to
+   find the User extensions folder.
 3. Restart Inkscape.
 
 ### How the preview opens
@@ -28,6 +30,11 @@ The extension tries Tk first. If Tkinter is missing or the window can't open,
 it automatically uses GTK 3 through PyGObject. Both dialogs share a renderer,
 the preview cache, and the same Apply behavior. GTK can still convert text
 without the Cairo drawing bindings, though the preview image needs them.
+
+RC4 handles the missing `GioUnix.DesktopAppInfo` symbol in some macOS
+Inkscape packages inside the extension process. It leaves the app bundle
+unchanged. If you enabled the built-in form in RC3, use the new folder's
+`pengpt_convert.inx` to get the interactive preview back.
 
 If neither toolkit can open a window, close Inkscape. In the installed
 `pengpt_handwriting` folder, replace the contents of `pengpt_convert.inx`
@@ -140,6 +147,7 @@ $python = 'C:\Program Files\Inkscape\bin\python.exe'
 & $python .\tests\check_extension.py
 & $python .\tests\check_photo.py --dialog
 & $python .\tests\check_dialogs.py
+& $python .\tests\check_giounix.py
 & $python .\benchmarks\compare_decode.py
 ```
 

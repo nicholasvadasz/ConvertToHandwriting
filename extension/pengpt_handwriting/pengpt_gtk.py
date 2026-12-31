@@ -1,11 +1,42 @@
 """Native GTK 3 preview for Inkscape installations without a working Tk."""
 
 from pathlib import Path
+import sys
 
 import gi
 
+
+def _prepare_macos_gio():
+    """Avoid the optional Linux desktop wrapper when macOS lacks its base class."""
+    override = "gi.overrides.GioUnix"
+    if "gi.repository.Gio" in sys.modules or override in sys.modules:
+        return
+    from gi.repository import GLib
+    if (GLib.MAJOR_VERSION, GLib.MINOR_VERSION) >= (2, 86):
+        return
+    from gi.module import get_introspection_module
+    from gi._gi import RepositoryError
+    try:
+        raw = get_introspection_module("GioUnix")
+    except (ImportError, RepositoryError):
+        return  # Gio already handles a completely absent namespace.
+    if "DesktopAppInfo" in dir(raw):
+        return
+    # Some Inkscape 1.4.x app bundles expose GioUnix without DesktopAppInfo.
+    # PyGObject's optional wrapper tries to subclass that missing type. Allow
+    # its loader to use the raw namespace for this import only, before the
+    # preview starts any threads. Never change files in Inkscape.app.
+    sys.modules[override] = None
+    try:
+        from gi.repository import Gio  # noqa: F401
+    finally:
+        del sys.modules[override]
+
+
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
+if sys.platform == "darwin":
+    _prepare_macos_gio()
 from gi.repository import Gdk, GLib, Gtk
 
 from pengpt_controller import (DEMO_URL, HOVER_ZOOM, PHOTO_HINT, PHOTO_INDEX, PREVIEW_READY,
