@@ -168,7 +168,7 @@ def check_dialog(tmp, recipe, photo, reference):
     try:
         assert dialog.photo_session.process is None
         assert dialog.has_photos == photo.photos_available()
-        expected_label = "From a photo" if dialog.has_photos else "Saved hand"
+        expected_label = "Photo or saved hand" if dialog.has_photos else "Saved hand (.npy)"
         assert dialog.hand.cget("values")[ui.PHOTO_INDEX] == expected_label
         dialog.hand.current(ui.PHOTO_INDEX)
         dialog.choose_preset()
@@ -185,6 +185,12 @@ def check_dialog(tmp, recipe, photo, reference):
         assert dialog.visible and dialog.photo_recipe == recipe, dialog.status.get()
         assert dialog.apply.instate(("!disabled",)) and dialog.save_button.instate(("!disabled",))
         assert dialog.visible.traces
+        with patch.object(ui.filedialog, "askopenfilename", return_value=""):
+            dialog.choose_photo(saved=True)
+        assert dialog.photo_recipe == recipe and dialog.apply.instate(("!disabled",))
+        with patch.object(ui.filedialog, "asksaveasfilename", return_value=""):
+            dialog.export_hand()
+        assert not saved.exists()
         with patch.object(ui.filedialog, "asksaveasfilename", return_value=str(saved)):
             dialog.export_hand()
         assert photo.read_hand(saved) == recipe

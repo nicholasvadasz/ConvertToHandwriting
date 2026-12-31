@@ -16,14 +16,16 @@ hdiutil detach "$workspace/volume"
 app="$workspace/Inkscape.app/Contents"
 res="$app/Resources"
 py="$app/Frameworks/Python.framework/Versions/Current"
-ls -l "$app/MacOS" "$res/bin"/python*
+ls -l "$app/MacOS"
+find "$res" -name python3
+python -m zipfile -e universal.zip "$workspace/installed"
 export INKSCAPE_COMMAND="$app/MacOS/inkscape"
 export PATH="$app/MacOS:$res/bin:$PATH"
 export PYTHONPATH="$res/share/inkscape/extensions:$res/lib/python3.10/site-packages"
 export GI_TYPELIB_PATH="$res/lib/girepository-1.0"
 export GSETTINGS_SCHEMA_DIR="$res/share/glib-2.0/schemas"
 export XDG_DATA_DIRS="$res/share"
-python -m zipfile -e universal.zip "$workspace/installed"
+export PENGPT_TEST_GUI=1
 export DYLD_LIBRARY_PATH="$res/lib"
 for python_bin in "$app/MacOS/python3" "$res/bin/python3" "$py/bin/python3"; do
   if [[ -x "$python_bin" ]]; then

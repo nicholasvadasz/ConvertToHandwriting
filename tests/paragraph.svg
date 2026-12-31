@@ -12,7 +12,7 @@
       <text id="paragraph" transform="rotate(4)" style="font-family:Arial;font-size:20px;line-height:1.25;white-space:pre-wrap;shape-inside:url(#frame);fill:#222244;display:inline" xml:space="preserve">First <tspan class="red-ink">fancy red</tspan> words and another line of text.
 Next line of words.</text>
     </g>
-    <text id="centered" x="310" y="55" style="font:20px Arial;text-anchor:middle" xml:space="preserve"><tspan sodipodi:role="line" x="310" y="55">Basic one</tspan><tspan sodipodi:role="line" x="310" y="80">Basic two</tspan></text>
+    <text id="centered" x="310" y="55" style="font-family:Arial;font-size:20px;line-height:1.25;text-anchor:middle" xml:space="preserve"><tspan sodipodi:role="line" x="310" y="55">Basic one</tspan><tspan sodipodi:role="line" x="310" y="80">Basic two</tspan></text>
     <g display="none"><text id="hidden">Hidden text</text></g>
     <text id="empty"> </text>
   </g>

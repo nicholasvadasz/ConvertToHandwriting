@@ -1,4 +1,4 @@
-"""Exercise automatic UI selection and real GTK controls without opening a user window."""
+"""Exercise both UI paths. Map real GTK windows only on isolated CI displays."""
 
 import argparse
 import builtins
@@ -20,6 +20,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 
 def main(extension):
     sys.path.insert(0, str(extension))
+    os.environ["GSETTINGS_BACKEND"] = "memory"
     if os.name == "nt":
         inkscape = Path(sys.executable).resolve().parent.parent
         sys.path.append(str(inkscape / "share/inkscape/extensions"))
@@ -48,14 +49,18 @@ def main(extension):
 
     from pengpt_gtk import GtkPreview, Gtk, GLib
 
-    def wait_for(dialog):
+    def spin_until(condition, description):
         deadline = time.monotonic() + 60
-        while not dialog.ready or dialog.job or dialog.custom_timer or dialog.photo_cancel:
-            while GLib.MainContext.default().iteration(False):
-                pass
+        context = GLib.MainContext.default()
+        while not condition():
             if time.monotonic() >= deadline:
-                raise AssertionError(dialog.status.get_text())
-            time.sleep(0.01)
+                raise AssertionError(description())
+            if not context.iteration(False):
+                time.sleep(0.01)
+
+    def wait_for(dialog):
+        spin_until(lambda: dialog.ready and not (dialog.job or dialog.custom_timer or dialog.photo_cancel),
+                   dialog.status.get_text)
         assert dialog.apply.get_sensitive() and dialog.visible.traces
         return dialog.visible
 
@@ -63,15 +68,98 @@ def main(extension):
         tmp = Path(folder)
         os.environ["INKSCAPE_PROFILE_DIR"] = folder
         model = open_model()
-        saved = tmp / "A hand.npy"
+        saved = tmp / "A hand é.npy"
         save_hand(saved, (model.w["writer_emb.weight"][1], 0.0, 0))
         original = GtkPreview.build_dialog
         selected = []
+        mapped = os.getenv("PENGPT_TEST_GUI") == "1"
+
+        def check_picker(dialog):
+            # Tests must enter through the actual button and response signal.
+            # Calling open_reference directly misses hangs in the native panel.
+            dialog.open_button.clicked()
+            picker = dialog.chooser
+            assert isinstance(picker, Gtk.FileChooserDialog)
+            assert picker.get_transient_for() is dialog.window
+            dialog.open_button.clicked()
+            assert dialog.chooser is picker
+            tick = []
+            dialog.schedule(10, tick.append, True)
+            spin_until(lambda: tick, lambda: "GLib stopped dispatching while choosing a file")
+            picker.response(Gtk.ResponseType.CANCEL)
+            assert dialog.chooser is None and not dialog.ready
+            dialog.open_button.clicked()
+            dialog.chooser.response(Gtk.ResponseType.DELETE_EVENT)
+            assert dialog.chooser is None and not dialog.ready
+
+            dialog.path_entry.set_text(str(tmp / "photo.png"))
+            dialog.path_entry.emit("activate")
+            assert ".npy" in dialog.status.get_text() and not dialog.ready
+            broken = tmp / "invalid.npy"
+            broken.write_bytes(b"not a numpy array")
+            for bad in (broken, tmp / "missing.npy"):
+                dialog.path_entry.set_text(str(bad))
+                dialog.path_entry.emit("activate")
+                spin_until(lambda: not dialog.photo_cancel, dialog.status.get_text)
+                assert not dialog.ready and dialog.instructions.get_visible()
+                assert dialog.status.get_text() and not dialog.apply.get_sensitive()
+            dialog.open_button.clicked()
+            picker = dialog.chooser
+            if mapped:
+                assert picker.get_mapped()
+                assert picker.set_filename(str(saved))
+                spin_until(lambda: picker.get_filename() == str(saved), lambda: "File not selected")
+                picker.response(Gtk.ResponseType.ACCEPT)
+                spin_until(lambda: not dialog.chooser, lambda: "File dialog did not close")
+            else:
+                # An unmapped GtkFileChooser doesn't populate its file list.
+                with patch.object(picker, "get_filename", return_value=str(saved)):
+                    dialog.file_response(picker, Gtk.ResponseType.ACCEPT, True, False)
+            current = wait_for(dialog)
+            assert not dialog.instructions.get_visible()
+            dialog.open_button.clicked()
+            dialog.chooser.response(Gtk.ResponseType.CANCEL)
+            assert dialog.ready and dialog.visible is current and dialog.apply.get_sensitive()
+            dialog.open_button.clicked()
+            dialog.hand.set_active(0)
+            assert dialog.chooser is None
+            dialog.hand.set_active(PHOTO_INDEX)
+            assert wait_for(dialog) is current
+            dialog.save_button.clicked()
+            assert dialog.chooser.get_action() == Gtk.FileChooserAction.SAVE
+            assert dialog.chooser.get_do_overwrite_confirmation()
+            dialog.chooser.response(Gtk.ResponseType.CANCEL)
+            assert dialog.ready and dialog.visible is current
+            dialog.save_button.clicked()
+            exported = tmp / "Another hand.npy"
+            if mapped:
+                picker = dialog.chooser
+                picker.set_current_folder(str(tmp))
+                picker.set_current_name(exported.name)
+                spin_until(lambda: picker.get_filename() == str(exported), lambda: "Missing save location")
+                picker.response(Gtk.ResponseType.ACCEPT)
+                spin_until(lambda: not dialog.chooser, lambda: "Save dialog did not close")
+            else:
+                with patch.object(dialog.chooser, "get_filename", return_value=str(exported)):
+                    dialog.file_response(dialog.chooser, Gtk.ResponseType.ACCEPT, True, True)
+            assert read_hand(exported) == read_hand(saved)
+            exported.unlink()
+            dialog.choose_file(False)
+            assert dialog.chooser.get_action() == Gtk.FileChooserAction.OPEN
+            dialog.chooser.response(Gtk.ResponseType.CANCEL)
+            assert dialog.ready and dialog.visible is current
+            dialog.open_reference(str(broken), True)
+            spin_until(lambda: not dialog.photo_cancel, dialog.status.get_text)
+            dialog.path_entry.set_text(str(saved))
+            dialog.path_entry.emit("activate")
+            assert wait_for(dialog) is current
+            print("File selection passed cancel, close, retry, invalid file, paste and cached reopen.")
 
         def build(dialog):
             original(dialog)
-            # Drive the real widgets and GLib timer queue without mapping a window.
             def interact():
+                if mapped:
+                    dialog.window.show()
                 assert len(dialog.hand.get_model()) == len(PRESETS) + 2
                 first = wait_for(dialog)
                 assert dialog.canvas
@@ -95,7 +183,13 @@ def main(extension):
                 assert dialog.current[1] == ("slc6v", 0.15, 7)
                 dialog.hand.set_active(PHOTO_INDEX)
                 assert not dialog.apply.get_sensitive()
-                dialog.open_reference(str(saved), True)
+                assert dialog.instructions.get_visible()
+                with ExitStack() as guard:
+                    if not mapped:
+                        guard.enter_context(patch.object(Gtk.FileChooserDialog, "show_all"))
+                    guard.enter_context(patch.object(Gtk.FileChooserNative, "new", side_effect=AssertionError))
+                    guard.enter_context(patch.object(Gtk.FileChooserDialog, "run", side_effect=AssertionError))
+                    check_picker(dialog)
                 selected.append(wait_for(dialog).rendered)
                 assert dialog.photo_recipe == read_hand(saved)
                 assert dialog.save_button.get_sensitive()

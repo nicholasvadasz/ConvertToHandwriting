@@ -5,7 +5,7 @@ import tkinter as tk
 from tkinter import filedialog, font, messagebox, ttk
 import webbrowser
 
-from pengpt_controller import (DEMO_URL, HOVER_ZOOM, PHOTO_HINT, PHOTO_INDEX,
+from pengpt_controller import (DEMO_URL, HOVER_ZOOM, PHOTO_HINT, PHOTO_INDEX, SAVED_HINT,
                                DialogUnavailable, PreviewController)
 from pengpt_photo import save_hand
 from pengpt_presets import PRESETS
@@ -87,10 +87,11 @@ class PreviewDialog(PreviewController):
         self.photo.grid(row=2, column=0, sticky="ew", pady=(0, 8))
         if self.has_photos:
             ttk.Button(self.photo, text="Choose photo…", command=self.choose_photo).pack(side=tk.LEFT)
-        ttk.Button(self.photo, text="Open hand…", command=lambda: self.choose_photo(saved=True)).pack(
+        ttk.Button(self.photo, text="Open .npy…", command=lambda: self.choose_photo(saved=True)).pack(
             side=tk.LEFT, padx=6)
         self.save_button = ttk.Button(self.photo, text="Save hand…", command=self.export_hand, state="disabled")
-        self.save_button.pack(side=tk.LEFT)
+        if self.has_photos:
+            self.save_button.pack(side=tk.LEFT)
         self.photo_name = tk.StringVar()
         ttk.Label(self.photo, textvariable=self.photo_name).pack(side=tk.LEFT, padx=10)
         self.photo.grid_remove()
@@ -127,8 +128,7 @@ class PreviewDialog(PreviewController):
             title = "Match handwriting from a photo" if self.has_photos else "Use a saved hand"
             hint = (PHOTO_HINT + "\nYour photo stays on this computer. Difficult samples can take longer."
                     "\nSave the hand to reuse it without the photo." if self.has_photos else
-                    "Click Open hand to choose a PenGPT .npy file.\n"
-                    "You can save one from an installation with photo support.")
+                    SAVED_HINT)
             self.canvas.create_text(x, y - 32, text=title, font="TkHeadingFont",
                                     fill="#1e2835", tags="hint")
             self.canvas.create_text(x, y + 10, text=hint,
@@ -244,7 +244,7 @@ class PreviewDialog(PreviewController):
             except OSError as error:
                 messagebox.showerror("Couldn’t save hand", str(error), parent=self.root)
             else:
-                self.status.set("Hand saved. Use Open hand to reuse it with any text.")
+                self.status.set("Hand saved. Use Open .npy to reuse it with any text.")
 
     def show_status(self, message, busy):
         self.apply.configure(state="normal" if self.ready else "disabled")

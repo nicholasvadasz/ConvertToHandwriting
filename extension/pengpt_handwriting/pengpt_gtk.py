@@ -39,7 +39,7 @@ if sys.platform == "darwin":
     _prepare_macos_gio()
 from gi.repository import Gdk, GLib, Gtk
 
-from pengpt_controller import (DEMO_URL, HOVER_ZOOM, PHOTO_HINT, PHOTO_INDEX, PREVIEW_READY,
+from pengpt_controller import (DEMO_URL, HOVER_ZOOM, PHOTO_HINT, PHOTO_INDEX, PREVIEW_READY, SAVED_HINT,
                                DialogUnavailable, PreviewController)
 from pengpt_photo import save_hand
 from pengpt_presets import PRESETS
@@ -54,6 +54,7 @@ def button(label, action):
 class GtkPreview(PreviewController):
     def run(self):
         self.window = None
+        self.chooser = None
         self.timers = set()
         try:
             if not Gtk.init_check(None)[0]:
@@ -66,6 +67,7 @@ class GtkPreview(PreviewController):
             finally:
                 self.window.hide()
         finally:
+            self.dismiss_chooser()
             for timer in self.timers:
                 GLib.source_remove(timer)
             self.close()
@@ -124,12 +126,25 @@ class GtkPreview(PreviewController):
         for field in (self.variation, self.seed):
             field.connect("value-changed", self.schedule_custom)
 
-        self.save_button = button("Save hand…", self.export_hand)
+        self.save_button = button("Save hand…", lambda: self.choose_file(True, export=True))
         self.allow_save(False)
         self.filename = Gtk.Label()
-        actions = [button("Choose photo…", lambda: self.choose_file(False))] if self.has_photos else []
-        self.photo = row(*actions, button("Open hand…", lambda: self.choose_file(True)),
-                         self.save_button, self.filename)
+        self.open_button = button("Open .npy…", lambda: self.choose_file(True))
+        if self.has_photos:
+            self.photo = row(button("Choose photo…", lambda: self.choose_file(False)),
+                             self.open_button, self.save_button, self.filename)
+        else:
+            self.photo = row(self.open_button, self.filename)
+        self.instructions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
+                                    halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.instructions.set_size_request(560, 255)
+        self.instructions.add(Gtk.Label(label=SAVED_HINT, justify=Gtk.Justification.CENTER))
+        self.path_entry = Gtk.Entry()
+        self.path_entry.set_placeholder_text("Or paste the .npy file path and press Return")
+        self.path_entry.set_activates_default(False)
+        self.path_entry.connect("activate", self.load_path)
+        self.instructions.add(self.path_entry)
+        body.pack_start(self.instructions, True, True, 0)
 
         # A minimal PyGObject installation can still convert without Pycairo.
         self.canvas = None
@@ -151,6 +166,7 @@ class GtkPreview(PreviewController):
         self.spinner = Gtk.Spinner()
         row(self.status, self.spinner)
         body.show_all()
+        self.instructions.hide()
         self.photo.hide()
         self.custom.hide()
         self.hand.connect("changed", self.choose_preset)
@@ -166,6 +182,7 @@ class GtkPreview(PreviewController):
         index = hand.get_active()
         if index < 0:
             return
+        self.dismiss_chooser()
         self.custom.set_visible(index == len(PRESETS))
         self.photo.set_visible(index == PHOTO_INDEX)
         self.select(index)
@@ -222,6 +239,11 @@ class GtkPreview(PreviewController):
         self.status.set_text(value)
 
     def show_status(self, message, busy):
+        empty = (self.hand.get_active() == PHOTO_INDEX and not self.has_photos
+                 and self.photo_recipe is None and not busy)
+        self.instructions.set_visible(empty)
+        if self.canvas:
+            self.canvas.set_visible(not empty)
         self.apply.set_sensitive(self.ready)
         self.spinner.set_property("active", busy)
         if message == PREVIEW_READY and not self.canvas:
@@ -236,11 +258,34 @@ class GtkPreview(PreviewController):
     def set_filename(self, value):
         self.filename.set_text(value)
 
-    def choose_file(self, saved, export=False):
-        title = "Save hand" if export else ("Open hand" if saved else "Choose photo")
-        action = Gtk.FileChooserAction.SAVE if export else Gtk.FileChooserAction.OPEN
-        chooser = Gtk.FileChooserNative.new(title, self.window, action, None, None)
+    def load_path(self, entry):
         try:
+            path = Path(entry.get_text().strip()).expanduser()
+        except (RuntimeError, ValueError):
+            path = Path()
+        if not path.is_absolute() or path.suffix.lower() != ".npy":
+            self.set_status("Paste the full path to a PenGPT .npy file, then press Return.")
+            return
+        self.open_reference(str(path), True)
+
+    def dismiss_chooser(self):
+        chooser, self.chooser = self.chooser, None
+        if chooser is not None:
+            chooser.destroy()
+
+    def choose_file(self, saved, export=False):
+        if self.chooser is not None or (export and self.photo_recipe is None):
+            return
+        title = "Save hand" if export else ("Open a saved hand (.npy)" if saved else "Choose photo")
+        action = Gtk.FileChooserAction.SAVE if export else Gtk.FileChooserAction.OPEN
+        # Keep the preview's GLib loop in charge. A synchronous native panel
+        # inside Gtk.Dialog.run() can strand the macOS dialog, even on Cancel.
+        try:
+            chooser = self.chooser = Gtk.FileChooserDialog(
+                title=title, transient_for=self.window, action=action, modal=True, destroy_with_parent=True)
+            chooser.add_buttons("_Cancel", Gtk.ResponseType.CANCEL,
+                                "_Save" if export else "_Open", Gtk.ResponseType.ACCEPT)
+            chooser.set_default_response(Gtk.ResponseType.ACCEPT)
             formats = Gtk.FileFilter()
             formats.set_name("PenGPT hand (.npy)" if saved else "Handwriting photos")
             for suffix in (("npy",) if saved else ("jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff")):
@@ -250,27 +295,32 @@ class GtkPreview(PreviewController):
             if export:
                 chooser.set_current_name("My hand.npy")
                 chooser.set_do_overwrite_confirmation(True)
-            if chooser.run() != Gtk.ResponseType.ACCEPT:
-                return
-            filename = chooser.get_filename()
-        finally:
-            chooser.destroy()
+            chooser.connect("response", self.file_response, saved, export)
+            chooser.show_all()
+        except (GLib.Error, OSError, RuntimeError) as error:
+            self.dismiss_chooser()
+            self.set_status(f"Could not open the file browser. {error}")
+
+    def file_response(self, chooser, response, saved, export):
+        if chooser is not self.chooser:
+            return
+        filename = chooser.get_filename() if response == Gtk.ResponseType.ACCEPT else None
+        self.dismiss_chooser()
         if filename:
             if export:
-                return filename
-            self.open_reference(filename, saved)
+                self.export_hand(filename)
+            else:
+                self.open_reference(filename, saved)
 
-    def export_hand(self):
+    def export_hand(self, filename):
         if self.photo_recipe is None:
             return
-        filename = self.choose_file(True, export=True)
-        if filename:
-            if Path(filename).suffix.lower() != ".npy":
-                self.set_status("Use a filename ending in .npy to save this hand.")
-                return
-            try:
-                save_hand(filename, self.photo_recipe)
-            except OSError as error:
-                self.set_status(str(error))
-            else:
-                self.set_status("Hand saved. Use Open hand to reuse it with any text.")
+        if Path(filename).suffix.lower() != ".npy":
+            self.set_status("Use a filename ending in .npy to save this hand.")
+            return
+        try:
+            save_hand(filename, self.photo_recipe)
+        except OSError as error:
+            self.set_status(str(error))
+        else:
+            self.set_status("Hand saved. Use Open .npy to reuse it with any text.")

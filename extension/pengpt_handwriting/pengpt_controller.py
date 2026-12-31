@@ -19,6 +19,9 @@ CUSTOM_DEBOUNCE_MS = 180
 PREVIEW_READY = "Preview ready · Hover over the handwriting to zoom"
 PHOTO_INDEX = len(PRESETS) + 1
 PHOTO_HINT = "Use a straight-on photo of a few lines of dark handwriting on plain paper."
+SAVED_HINT = ("A .npy file contains handwriting learned from a photo.\n"
+              "Create one with Choose photo → Save hand in the optional photo kit.\n\n"
+              "Looking for a built-in hand? Click a sample above or choose Custom Hand ID.")
 
 
 class DialogUnavailable(Exception):
@@ -106,7 +109,7 @@ class PreviewController:
     @property
     def hand_names(self):
         return tuple(p.name for p in PRESETS.values()) + (
-            "Custom Hand ID", "From a photo" if self.has_photos else "Saved hand")
+            "Custom Hand ID", "Photo or saved hand" if self.has_photos else "Saved hand (.npy)")
 
     def cancel_custom_timer(self):
         if self.custom_timer is not None:
@@ -148,8 +151,8 @@ class PreviewController:
             if self.photo_recipe is not None:
                 self.choose("photo", self.photo_recipe, "your hand")
             elif self.photo_cancel is None:
-                self.prepare_photo("Choose a photo or open a saved PenGPT hand." if self.has_photos
-                                   else "Open a saved PenGPT hand (.npy).")
+                self.prepare_photo("Choose a photo to create a hand or open an existing .npy file."
+                                   if self.has_photos else "Open a PenGPT .npy file to preview it on your text.")
             return
         self.cancel_photo()
         if index == len(PRESETS):
@@ -180,6 +183,9 @@ class PreviewController:
         if not filename:
             return
         self.cancel_photo()
+        if saved and Path(filename).suffix.lower() != ".npy":
+            self.prepare_photo("Choose a PenGPT .npy file. To learn from an image, use the photo kit.")
+            return
         self.prepare_photo("Opening hand…" if saved else "Opening photo…", busy=True)
         name = Path(filename).name
         self.set_filename(name if len(name) <= 36 else name[:16] + "…" + name[-16:])

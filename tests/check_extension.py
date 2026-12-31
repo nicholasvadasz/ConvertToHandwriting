@@ -172,7 +172,8 @@ def main():
         assert start_y(group[3]) > start_y(group[0]) + 15
         assert start_y(group[9]) > start_y(group[6]) + 15
         center = handwriting(root, "centered")
-        assert abs(start_y(center[2]) - start_y(center[0]) - 25) < 1
+        delta = start_y(center[2]) - start_y(center[0])
+        assert abs(delta - 25) < 1, f"Expected 25 px line spacing, got {delta}"
         assert 250 < float(center[0].get("d")[1:].split()[0].split(",")[0]) < 310
 
         grouped_preview = subprocess.run(

@@ -29,8 +29,9 @@ take several GB. Inference runs offline on the CPU in full precision.
    photo-runtime/bin/python -IB photo-runtime/verify.py
 
 4. Restart Inkscape. Select text and open Extensions > Text > Convert to
-   Handwriting. Choose From a photo. Save the fitted hand as a .npy file
-   for use in any edition.
+   Handwriting. Select Photo or saved hand > Choose photo. Once the
+   preview appears, click Save hand to create a .npy file. Use Open .npy
+   to load it in any edition.
 
 Do not move the configured environment between computers. Install a fresh
 copy on each machine. No system packages or Inkscape files need editing.

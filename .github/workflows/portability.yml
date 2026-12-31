@@ -45,9 +45,9 @@ jobs:
           python -m zipfile -e universal.zip unpacked
           export PENGPT_TEST_EXTENSION="$PWD/unpacked/pengpt_handwriting"
           export PYTHONPATH=/usr/share/inkscape/extensions
+          PENGPT_TEST_GUI=1 xvfb-run -a /usr/bin/python3 tests/check_dialogs.py --extension "$PENGPT_TEST_EXTENSION"
           xvfb-run -a /usr/bin/python3 tests/check_extension.py
           xvfb-run -a /usr/bin/python3 tests/check_photo.py --dialog --extension "$PENGPT_TEST_EXTENSION"
-          xvfb-run -a /usr/bin/python3 tests/check_dialogs.py --extension "$PENGPT_TEST_EXTENSION"
           cp "$PENGPT_TEST_EXTENSION/inkscape-controls.txt" "$PENGPT_TEST_EXTENSION/pengpt_convert.inx"
           xvfb-run -a /usr/bin/python3 tests/check_extension.py
 
