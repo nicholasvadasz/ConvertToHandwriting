@@ -8,19 +8,12 @@ using Inkscape's first party text layout.
 
 ## Install
 
-Choose one extension ZIP. All builds include PenGPT, four presets,
-1,192 writer IDs and saved hands. To [match handwriting from an image](#match-handwriting-from-an-image)
-inside Inkscape, choose the build for your computer.
-
-| Download | What it includes |
-| --- | --- |
-| **Apple Silicon** · `-macos-arm64.zip` | Image matching on macOS 14+ with the native Inkscape 1.4.4 app. Uses its bundled Python 3.10. No Terminal setup. |
-| **Windows** · `-windows-x64.zip` | Image matching on native x64 Windows with x64 Inkscape. Includes a private runtime and native CPU acceleration. |
-| **Universal** · no platform suffix | Presets, custom IDs and previously saved hands on Windows, macOS or Linux. The 5.9 MB ZIP omits image recognition. |
-| **Photo kit** · `-photo-kit.zip` | Image matching on glibc Linux x86-64 or ARM64, or Apple Silicon with a [separate Python 3.12 environment](docs/photo-kit.txt). |
-
-See [Releases](https://github.com/nicholasvadasz/ConvertToHandwriting/releases)
-for published packages. Each ZIP installs the same menu item.
+**1.2.4 RC7 is an experimental preview.** Download the
+[9.27 MB universal ZIP](https://github.com/nicholasvadasz/ConvertToHandwriting/releases/download/v1.2.4-rc.7/ConvertToHandwriting-1.2.4-rc.7.zip)
+for Apple Silicon, Intel Macs, Windows or Linux. It includes PenGPT, four presets,
+1,192 writer IDs and a compact neural model that creates a hand from an image.
+Image import uses NumPy and Pillow in Inkscape's Python and runs locally.
+Try it in a separate profile or back up the old extension first.
 
 1. If upgrading from an earlier version, including Portable or Basic, move the old
    `pengpt_handwriting` folder out of User extensions first to keep a backup.
@@ -99,8 +92,9 @@ preview shows a sample sentence without adding anything to your document.
 
 Use a straight-on photo of a few lines of dark handwriting on plain paper.
 Leave a margin around the words. JPEG, PNG, WebP, TIFF and BMP work.
-InkSight reads and traces the image locally. PenGPT learns the style from
-three to eight clear words. A difficult sample can take a minute or more.
+RC7 estimates a style from ink shapes using a model trained on synthetic PenGPT
+handwriting. It can miss individual letterforms, especially crossed strokes
+such as lowercase **x**. Review the actual words at high zoom before plotting.
 
 ### Open a saved hand
 
@@ -111,22 +105,18 @@ can reuse with different text or transfer to another computer.
 1. If you don't have a file yet, download [Dense Print.npy](https://raw.githubusercontent.com/nicholasvadasz/ConvertToHandwriting/v1.2.4-rc.6/docs/Dense-Print.npy)
    to try it. It contains the built-in PenGPT style `slc6v`.
 2. Select text in Inkscape and choose **Extensions → Text → Convert to Handwriting**.
-3. Choose **Saved hand (.npy) → Open .npy…**. In a photo-enabled build, use
-   **From image → Open .npy…**. Select the file and check the
-   preview before clicking **Apply**.
-
-On a Mac with the universal ZIP, you can also select the file in Finder,
-press **⌥⌘C** to copy its path, paste it into the empty saved-hand preview
-and press **Return**. Opening a file uses that style for this conversion.
-It doesn't add a permanent entry to the dropdown.
+3. Choose **From image → Open .npy…** and select the file.
+   Check the preview before clicking **Apply**. Opening a file applies to this
+   conversion and leaves the dropdown unchanged.
 
 Files produced by PenGPT's `hand.py` also work.
 
 Use your own writing or a sample you have permission to use. The result is
 an approximation. Clear, separated words in Latin script work best. Check
-the preview for spelling and legibility. The photo stays on your computer
-and is never embedded in the SVG. The local preview cache can reuse a recent
-fit. Treat saved hands as personal files.
+the preview for spelling and legibility. The photo stays on your computer.
+The local preview cache can reuse a recent fit. Treat saved hands as personal files.
+
+The comparison below shows the earlier InkSight importer. RC7 produces different results.
 
 ![The same sentence written in print and cursive from two handwriting photos](docs/photo-hands.png)
 
@@ -143,24 +133,8 @@ Review generated words for legibility. To share a paths-only file, remove the
 hidden text in a copy of the SVG.
 
 The extension measures text once, keeps PenGPT loaded, and caches previews.
-A native CPU decoder speeds up new renders on supported Windows PCs.
-
-On a Ryzen 7 8845HS, a 17-word sample went from about **6 s to 2.6 s** for
-the first preview and **2.6 s to 0.7 s** when switching to an uncached custom
-hand. These timings cover rendering with a known hand.
-
-On the same Ryzen, the full Windows build took **10.7–11.6 seconds** to show
-a four-word preview from the two example photos with a fresh worker and an
-empty photo cache. Loading starts while you choose a file. Once loaded,
-a new photo took **7.9–8.6 seconds**. The worker keeps the models in memory
-until you close the dialog. Choosing the same photo again can skip fitting.
-
-The fast pass uses BF16 on compatible CPUs, traces up to ten words in two views,
-and stops scoring text tokens once all active words reach the drawing
-stage. It drops unfinished traces. If too few words pass the quality checks,
-it retries in full precision with up to sixteen words and a longer tracing
-budget. Other CPUs use full precision directly. The fitted hand can vary
-slightly between decoders. Saved hands skip this step entirely.
+RC7 uses NumPy for portable inference. It estimates a hand once per image,
+then reuses that hand when you change the text.
 
 ## Develop and test
 
@@ -169,16 +143,21 @@ measurement, style presets, sampling, path generation, and the dialog live
 in separate modules under `extension/pengpt_handwriting`. Add a preset in
 `pengpt_presets.py`. Both decoders use the same writer IDs and sampling loop.
 
-From the repository root on Windows, using the included checkpoint:
+Build and test the RC7 experiment with Python 3.12, NumPy and Pillow.
+The compact estimator and adapter are in `experimental/neural`. The build
+checks the contents against the original experimental archive.
 
-```powershell
-$python = 'C:\Program Files\Inkscape\bin\python.exe'
-& $python .\tests\check_extension.py
-& $python .\tests\check_photo.py --dialog
-& $python .\tests\check_dialogs.py
-& $python .\tests\check_giounix.py
-& $python .\benchmarks\compare_decode.py
+```sh
+python tools/build_neural.py neural.zip
+python tests/check_packages.py neural.zip
+python tests/check_portable.py neural.zip
+python -m zipfile -e neural.zip unpacked
+python tests/check_neural.py --extension unpacked/pengpt_handwriting
 ```
+
+### Other build targets
+
+The following commands apply to development builds with the older importer.
 
 Set `PENGPT_BACKEND=numpy` to use the reference decoder for an extension run.
 Build the platform-neutral Inkscape gallery ZIP with the following command.

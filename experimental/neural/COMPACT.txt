@@ -1,0 +1,14 @@
+Convert to Handwriting | Experimental neural build
+
+This build replaces the InkSight photo importer for testing. It estimates
+style from ink shape, without transcription. It can miss letter forms,
+exaggerate loops, or interpret non-handwriting as a style.
+
+Use a separate Inkscape profile. Do not combine this folder with an
+installed release. Import an image and choose Embed. Select the image
+and your text, then choose Extensions > Text > Convert to Handwriting.
+Check the preview before applying. Saving a hand is optional.
+
+Crop to a few lines of dark letters on plain paper. Prefer JPEG or PNG.
+Inkscape's Python must include NumPy and Pillow. No model download.
+Processing stays local. Images and text are never sent to a server.

@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 
-def check_dispatch(cpu, photo):
+def check_dispatch(cpu):
     for system, bits, machines, expected in (
         ("win32", 64, (0, 0x8664), True),
         ("win32", 64, (0, 0xAA64), False),
@@ -36,6 +36,9 @@ def check_dispatch(cpu, photo):
                     assert cpu.capabilities() == 0
     cpu.windows_x64.cache_clear()
     cpu.capabilities.cache_clear()
+
+
+def check_kit(photo, cpu):
     with tempfile.TemporaryDirectory() as directory, patch.object(photo, "HERE", Path(directory)):
         folder = Path(directory)
         runtime = folder / "photo-runtime"
@@ -71,8 +74,18 @@ def exercise(folder):
     from pengpt_paths import word_path
     from pengpt_presets import PRESETS
 
-    check_dispatch(cpu, photo)
-    assert not photo.photos_available()
+    check_dispatch(cpu)
+    if (folder / "estimator.npz").is_file():
+        import numpy as np
+        from pengpt_compact import _project
+
+        assert photo.photos_available()
+        with np.load(folder / "estimator.npz", allow_pickle=False) as estimator:
+            style = _project(estimator["mean"], estimator)
+        assert style.shape == (208,) and np.isfinite(style).all()
+    else:
+        check_kit(photo, cpu)
+        assert not photo.photos_available()
     assert cpu.capabilities() == 0
     assert model_version()[-1] == "numpy"
     model = open_model()

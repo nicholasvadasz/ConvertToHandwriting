@@ -105,7 +105,8 @@ def main(extension):
                 dialog.path_entry.set_text(str(bad))
                 dialog.path_entry.emit("activate")
                 spin_until(lambda: not dialog.photo_cancel, dialog.status.get_text)
-                assert not dialog.ready and dialog.instructions.get_visible()
+                assert not dialog.ready
+                assert dialog.instructions.get_visible() == (not dialog.has_photos)
                 assert dialog.status.get_text() and not dialog.apply.get_sensitive()
             dialog.open_button.clicked()
             picker = dialog.chooser
@@ -187,7 +188,9 @@ def main(extension):
                 assert dialog.current[1] == ("slc6v", 0.15, 7)
                 dialog.hand.set_active(PHOTO_INDEX)
                 assert not dialog.apply.get_sensitive()
-                assert dialog.instructions.get_visible()
+                assert dialog.instructions.get_visible() == (not dialog.has_photos)
+                if dialog.has_photos:
+                    assert dialog.choose_image.get_visible() and dialog.open_button.get_visible()
                 with ExitStack() as guard:
                     if not mapped:
                         guard.enter_context(patch.object(Gtk.FileChooserDialog, "show_all"))
